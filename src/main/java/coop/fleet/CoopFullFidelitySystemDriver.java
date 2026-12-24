@@ -50,7 +50,7 @@ import java.util.List;
  *
  * <p><b>Fail-safe.</b> Everything reachable only through {@link MethodHandles} ({@code starSystems},
  * {@code frame}, and the two-argument {@code advance} pair whose second parameter is the obfuscated
- * class {@code com.fs.starfarer.util.super.OoOO}) is resolved lazily on first use; {@code java.lang.reflect}
+ * class named by {@link #ADVANCE_PARAM_CLASS}) is resolved lazily on first use; {@code java.lang.reflect}
  * is blocked by the script classloader, which is why this goes through {@code java.lang.invoke} -- the
  * proven {@code CoopBarSync} pattern. A resolve failure, or any
  * throw out of the drive, disables the feature permanently for the process after one warning and the
@@ -78,8 +78,8 @@ public final class CoopFullFidelitySystemDriver {
     private static final boolean ENABLED =
             Boolean.parseBoolean(System.getProperty(ENABLED_PROPERTY, "true"));
 
-    /** The unused second parameter of {@code BaseLocation.advance} on 0.98.5a-RC5. */
-    private static final String ADVANCE_PARAM_CLASS = "com.fs.starfarer.util.super.OoOO";
+    /** RC10's unused input-list parameter. The package segment is a lowercase o and 255 uppercase Os. */
+    static final String ADVANCE_PARAM_CLASS = "com.fs.starfarer.util.o" + "O".repeat(255) + ".new";
 
     private static boolean handlesResolved;
     private static boolean permanentlyDisabled;

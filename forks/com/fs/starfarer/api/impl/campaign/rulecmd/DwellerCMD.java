@@ -1,6 +1,6 @@
 package com.fs.starfarer.api.impl.campaign.rulecmd;
 
-// COOP FORK BEGIN (0.98.5a-RC5): native light interaction bridge.
+// COOP FORK BEGIN (0.98.5a-RC10): native light interaction bridge.
 import coop.ambient.CoopLightBridge;
 import coop.ambient.CoopLightDeferredEngagement;
 // COOP FORK END
@@ -273,7 +273,7 @@ public class DwellerCMD extends BaseCommandPlugin {
 	}
 
 
-	// COOP FORK BEGIN (0.98.5a-RC5): defer native combat until the shared claim is accepted.
+	// COOP FORK BEGIN (0.98.5a-RC10): defer native combat until the shared claim is accepted.
 	protected boolean engageFleet(InteractionDialogAPI dialog, Map<String, MemoryAPI> memoryMap, MemoryAPI memory, final DwellerStrength str, Random random) {
 		SectorEntityToken light = dialog.getInteractionTarget();
 		CampaignFleetAPI player = Global.getSector().getPlayerFleet();
@@ -297,7 +297,7 @@ public class DwellerCMD extends BaseCommandPlugin {
 
 		final SectorEntityToken entity = dialog.getInteractionTarget();
 
-		// COOP FORK BEGIN (0.98.5a-RC5): native manifestation has no Host NPC counterpart.
+		// COOP FORK BEGIN (0.98.5a-RC10): native manifestation has no Host NPC counterpart.
 		CoopLightBridge.markEncounterFleet(fleet, entity);
 		// COOP FORK END
 
@@ -308,7 +308,7 @@ public class DwellerCMD extends BaseCommandPlugin {
 		FIDConfig config = new FIDConfig();
 
 		config.delegate = new BaseFIDDelegate() {
-			// COOP FORK BEGIN (0.98.5a-RC5): remove surviving manifestations on leaving the dialog.
+			// COOP FORK BEGIN (0.98.5a-RC10): remove surviving manifestations on leaving the dialog.
 			@Override
 			public void notifyLeave(InteractionDialogAPI dialog) {
 				try { CoopLightBridge.discardEncounterFleet(fleet); }

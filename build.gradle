@@ -239,6 +239,12 @@ tasks.named('compileForksJava').configure {
 
 test {
     useJUnitPlatform()
+    // The compatibility tests inspect the installed engine with javap, keeping its obfuscated
+    // classes off the test classpath and normal bytecode verification enabled.
+    inputs.file('mod_info.json')
+    def engineJar = new File(starsectorCore, 'starfarer_obf.jar')
+    inputs.file(engineJar)
+    systemProperty 'coop.test.engineJar', engineJar.absolutePath
     // Opt-in live spike (CoopPortMapperLiveSpikeTest) that talks to the real router on this LAN.
     // Off by default so ordinary runs never touch network hardware.
     systemProperty 'coop.spike.upnp', System.getProperty('coop.spike.upnp', 'false')

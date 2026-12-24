@@ -47,6 +47,8 @@ import coop.save.CoopGuestSnapshot;
 import coop.save.CoopGuestSnapshotFactory;
 import coop.save.CoopGuestSnapshotStore;
 import coop.save.CoopSaveCheckpoint;
+import coop.seed.CoopFingerprintDiff;
+import coop.seed.CoopSectorFingerprint;
 import coop.seed.CoopSeedSync;
 import coop.session.CoopIronModeGuard;
 import coop.session.CoopLobbyState;
@@ -802,6 +804,8 @@ public class CoopNetPump implements EveryFrameScript {
      */
     private final Runnable adoptCampaignIdConsumer;
     private final Supplier<String> canonicalFingerprintSupplier;
+    // Replaced on every accepted manifest. Used only to skip transferring rows on a likely match.
+    private String guestFingerprintHint = "";
     private final BooleanSupplier priorCoopSessionSupplier;
     private final CoopTimeLock timeLock;
     private final CoopSharedPauseCoordinator pauseCoordinator = new CoopSharedPauseCoordinator();
@@ -1522,6 +1526,11 @@ public class CoopNetPump implements EveryFrameScript {
 
     private void raiseDesyncDialog(String rawReason, coop.ui.CoopDesyncReason.Source source,
                                    String sessionIdAtReject) {
+        raiseDesyncDialog(rawReason, source, sessionIdAtReject, null);
+    }
+
+    private void raiseDesyncDialog(String rawReason, coop.ui.CoopDesyncReason.Source source,
+                                   String sessionIdAtReject, CoopFingerprintDiff diff) {
         coop.ui.CoopDesyncReason reason;
         try {
             reason = coop.ui.CoopDesyncReason.classify(rawReason, source);
@@ -1536,7 +1545,7 @@ public class CoopNetPump implements EveryFrameScript {
         // The marker first, before anything that touches the UI: it is the artifact a support thread
         // is built on, and it has to be in the log even on a frame where every dialog call throws.
         coop.ui.CoopDoctorMarker.log(reason, sessionIdAtReject, service.role(),
-                sessionState.localName(), sessionState.remoteName());
+                sessionState.localName(), sessionState.remoteName(), diff);
         // postFeed also records the line on the intel page's event log (see postFeed), so the page
         // still names the code after the banner has scrolled away and the dialog has been dismissed.
         postFeed(FEED_DESYNC, clockMillis.getAsLong(), coop.ui.CoopDesyncDialog.feedLine(reason),
@@ -5544,6 +5553,15 @@ public class CoopNetPump implements EveryFrameScript {
         log("outbound", hello);
     }
 
+    private String fingerprintHint() {
+        try {
+            return sectorFingerprintSupplier.get();
+        } catch (RuntimeException | LinkageError ex) {
+            CoopLog.warn(CoopNetPump.class, "Coop fingerprint hint unavailable", ex);
+            return "";
+        }
+    }
+
     private void maybeSendHandshakeManifest() {
         if (handshakeManifestSent
                 || service.role() != CoopConnectionRole.GUEST
@@ -5558,7 +5576,7 @@ public class CoopNetPump implements EveryFrameScript {
                     service.nextSeq(),
                     clockMillis.getAsLong(),
                     manifestSupplier.get(),
-                    ironModeSupplier.getAsBoolean());
+                    ironModeSupplier.getAsBoolean(), fingerprintHint());
             service.send(handshake);
             handshakeManifestSent = true;
             log("outbound", handshake);
@@ -5996,6 +6014,8 @@ public class CoopNetPump implements EveryFrameScript {
         }
 
         String sessionId = sessionState.hostAcceptHandshake();
+        String hint = CoopMessages.optionalPayloadString(message, "fingerprintHint", "");
+        guestFingerprintHint = hint.length() == 64 ? hint : "";
         // The transport drops every datagram until it knows what this session's token looks like, so
         // it has to learn it at the same instant the session id exists — not a frame later.
         service.setExpectedSessionToken(CoopMessages.wireToken(sessionId));
@@ -6035,7 +6055,9 @@ public class CoopNetPump implements EveryFrameScript {
                     lockedSeed.seedString(),
                     lockedSeed.sectorFingerprint(),
                     campaignId.id(),
-                    campaignId.minted());
+                    campaignId.minted(),
+                    !guestFingerprintHint.isEmpty() && !guestFingerprintHint.equals(fingerprint)
+                            ? fingerprintEvidence() : CoopFingerprintDiff.Snapshot.EMPTY);
             service.send(request);
             seedLockRequestSent = true;
             log("outbound", request);
@@ -6075,8 +6097,7 @@ public class CoopNetPump implements EveryFrameScript {
      * The campaign's identity for the seed lock (Phase 6b): the stored id when the campaign has one,
      * otherwise minted once and stored. The same id then rides every {@code SEED_LOCK_REQUEST} for
      * the life of the campaign, across sessions and saves — it is what distinguishes "this campaign,
-     * resumed" from "a fresh re-roll of the same seed", which the seed string and structural
-     * fingerprint cannot (both are pure functions of the seed).
+     * resumed" from "a fresh re-roll of the same seed" even when both sectors match.
      *
      * <p><b>Minted here, written to the save only when a guest acks it.</b> Storing at request time
      * made a failed birth lock permanent: the guest that mistyped its seed was rejected, the id it
@@ -6116,25 +6137,51 @@ public class CoopNetPump implements EveryFrameScript {
     /** Host: a campaign id minted this process and not yet accepted by any guest. */
     private String mintedCampaignId;
 
-    /**
-     * Logs the full canonical fingerprint text (one line per entry, the exact SHA input) so the two
-     * sides' logs can be diffed to find which entry diverged. Deliberately unconditional — a failed
-     * session start is rare and this is the only diagnosable artifact it leaves (Phase 6b; no diff
-     * protocol on purpose: the framed transport has a fixed buffer and the canonical is ~11 KB).
-     */
-    private void dumpCanonicalFingerprint(String context) {
+    private CoopFingerprintDiff.Snapshot fingerprintEvidence() {
+        String canonical;
         try {
-            String canonical = canonicalFingerprintSupplier.get();
-            if (canonical == null || canonical.trim().isEmpty()) {
-                CoopLog.warn(CoopNetPump.class, "Coop fingerprint canonical unavailable (" + context + ")");
-                return;
+            canonical = canonicalFingerprintSupplier.get();
+            if (canonical == null || canonical.isBlank()) {
+                return CoopFingerprintDiff.Snapshot.EMPTY;
             }
-            int entries = canonical.split("\n").length;
-            CoopLog.info(CoopNetPump.class,
-                    "Coop fingerprint canonical (" + context + ", " + entries + " entries):\n" + canonical);
-        } catch (RuntimeException ex) {
-            CoopLog.warn(CoopNetPump.class, "Failed to dump coop canonical fingerprint", ex);
+        } catch (RuntimeException | LinkageError ex) {
+            CoopLog.warn(CoopNetPump.class, "Coop fingerprint entries unavailable", ex);
+            return CoopFingerprintDiff.Snapshot.EMPTY;
         }
+        String taggedIds = "";
+        try {
+            taggedIds = CoopSectorFingerprint.taggedSystemIds(Global.getSector());
+        } catch (RuntimeException | LinkageError ex) {
+            CoopLog.warn(CoopNetPump.class, "Coop system tags unavailable for seed diagnostics", ex);
+        }
+        return new CoopFingerprintDiff.Snapshot(canonical, taggedIds);
+    }
+
+    private void noteFingerprintMismatch(String reason, String correlationId, String context,
+                                         CoopFingerprintDiff.Snapshot local, CoopMessages.Payload remote) {
+        goTerminalOnGuestReject(reason);
+        CoopFingerprintDiff diff = null;
+        try {
+            CoopFingerprintDiff.Snapshot peer = CoopMessages.fingerprintEvidence(remote);
+            diff = service.role() == CoopConnectionRole.HOST
+                    ? CoopFingerprintDiff.compare(local, peer, reason)
+                    : CoopFingerprintDiff.compare(peer, local, reason);
+        } catch (RuntimeException | LinkageError ex) {
+            CoopLog.warn(CoopNetPump.class, "Coop could not compare sector entries", ex);
+        }
+        // Retain the complete local evidence for older peers, large diffs and support bundles.
+        dumpCanonicalFingerprint(context, local.canonical());
+        raiseDesyncDialog(reason, coop.ui.CoopDesyncReason.Source.SEED_LOCK, correlationId, diff);
+    }
+
+    private void dumpCanonicalFingerprint(String context, String canonical) {
+        if (canonical.isEmpty()) {
+            CoopLog.warn(CoopNetPump.class, "Coop fingerprint canonical unavailable (" + context + ")");
+            return;
+        }
+        int entries = canonical.split("\n").length;
+        CoopLog.info(CoopNetPump.class,
+                "Coop fingerprint canonical (" + context + ", " + entries + " entries):\n" + canonical);
     }
 
     private String handshakeDiffFor(CoopMessages.Message message) {
@@ -6207,9 +6254,9 @@ public class CoopNetPump implements EveryFrameScript {
 
         // Identity first (Phase 6b check order: campaignId -> seedString -> fingerprint), so a
         // wrong save produces the clear "not this campaign" message instead of a confusing state
-        // diff. The id distinguishes this campaign from a fresh re-roll of the same seed, which
-        // passes both downstream checks identically.
-        if (!checkOrAdoptCampaignId(message, hostCampaignId, hostCampaignIdMinted)) {
+        // diff. A fresh re-roll of the same seed may also pass both downstream checks.
+        GuestIdentity identity = checkGuestIdentity(message, hostCampaignId, hostCampaignIdMinted);
+        if (identity == GuestIdentity.REJECTED) {
             return;
         }
 
@@ -6237,20 +6284,34 @@ public class CoopNetPump implements EveryFrameScript {
         if (!mismatch.isEmpty()) {
             String correlationId = desyncCorrelationId();
             sessionState.rejectHandshake(mismatch, true);
+            CoopFingerprintDiff.Snapshot local = fingerprintEvidence();
             CoopMessages.Message reject = CoopMessages.seedLockReject(
                     message.sessionId(),
                     service.nextSeq(),
                     clockMillis.getAsLong(),
-                    mismatch);
+                    mismatch, local);
             service.sendTo(message.senderId(), reject);
             log("outbound", reject);
             CoopLog.warn(CoopNetPump.class, "Coop seed lock rejected: " + mismatch);
-            dumpCanonicalFingerprint("guest fingerprint comparison failed");
-            noteDesync(mismatch, coop.ui.CoopDesyncReason.Source.SEED_LOCK, correlationId);
+            noteFingerprintMismatch(mismatch, correlationId, "guest fingerprint comparison failed", local, payload);
             return;
         }
 
         sessionState.recordSeedLock(seedLong, seedString, hostFingerprint);
+        // Validate identity first for a useful refusal, but commit it only after BOTH sector checks.
+        // Otherwise a rejected connection can relabel a save and spend one-shot consent.
+        if (identity != GuestIdentity.MATCH) {
+            campaignIdStore.accept(hostCampaignId);
+            if (identity == GuestIdentity.OVERRIDE) {
+                consumeAdoptCampaignIdConsent();
+                CoopLog.warn(CoopNetPump.class, "Coop campaign id adopted by explicit override ("
+                        + ADOPT_CAMPAIGN_ID_PROPERTY + "=true) campaignId=" + hostCampaignId);
+            } else {
+                CoopLog.info(CoopNetPump.class, "Coop campaign id adopted at "
+                        + (identity == GuestIdentity.BIRTH ? "campaign birth" : "pre-6b save migration")
+                        + " campaignId=" + hostCampaignId);
+            }
+        }
         // A new session on the same guest process gets a clean checkpoint history. The host's
         // CoopSaveCheckpoint is rebuilt with every game load and numbers from 1 again, while this
         // guest's lives for the life of the pump: if the last id it handled in the previous session
@@ -6271,8 +6332,10 @@ public class CoopNetPump implements EveryFrameScript {
                         + " sectorFingerprint=" + hostFingerprint);
     }
 
+    private enum GuestIdentity { MATCH, BIRTH, MIGRATION, OVERRIDE, REJECTED }
+
     /**
-     * Guest half of the campaign-identity check. Returns true when the seed-lock flow may continue.
+     * Decide whether the guest may continue. No save or consent changes until the lock succeeds.
      *
      * <ul>
      *   <li>Stored id matches the host's: continue.</li>
@@ -6288,34 +6351,23 @@ public class CoopNetPump implements EveryFrameScript {
      *   override is set. Never adopt silently.</li>
      * </ul>
      */
-    private boolean checkOrAdoptCampaignId(CoopMessages.Message message, String hostCampaignId,
-                                           boolean hostCampaignIdMinted) {
+    private GuestIdentity checkGuestIdentity(CoopMessages.Message message, String hostCampaignId,
+                                             boolean hostCampaignIdMinted) {
         String stored = storedCampaignIdSupplier.get();
         stored = stored == null ? "" : stored.trim();
         if (stored.equals(hostCampaignId)) {
-            return true;
+            return GuestIdentity.MATCH;
+        }
+        if (stored.isEmpty() && hostCampaignIdMinted) {
+            return GuestIdentity.BIRTH;
+        }
+        if (stored.isEmpty() && priorCoopSessionSupplier.getAsBoolean()) {
+            return GuestIdentity.MIGRATION;
+        }
+        if (adoptCampaignIdSupplier.getAsBoolean()) {
+            return GuestIdentity.OVERRIDE;
         }
         if (stored.isEmpty()) {
-            if (hostCampaignIdMinted) {
-                campaignIdStore.accept(hostCampaignId);
-                CoopLog.info(CoopNetPump.class,
-                        "Coop campaign id adopted at campaign birth campaignId=" + hostCampaignId);
-                return true;
-            }
-            if (priorCoopSessionSupplier.getAsBoolean()) {
-                campaignIdStore.accept(hostCampaignId);
-                CoopLog.info(CoopNetPump.class, "Coop campaign id adopted by pre-6b save migration"
-                        + " campaignId=" + hostCampaignId);
-                return true;
-            }
-            if (adoptCampaignIdSupplier.getAsBoolean()) {
-                campaignIdStore.accept(hostCampaignId);
-                consumeAdoptCampaignIdConsent();
-                CoopLog.warn(CoopNetPump.class, "Coop campaign id adopted by explicit override ("
-                        + ADOPT_CAMPAIGN_ID_PROPERTY + "=true): fresh guest campaign joins in-flight"
-                        + " campaignId=" + hostCampaignId + "; fresh-start divergence knowingly accepted");
-                return true;
-            }
             return rejectCampaignId(message,
                     "campaignId: host=" + hostCampaignId + " guest=<none>"
                             + "; this campaign is already in flight and this guest campaign is brand new"
@@ -6323,14 +6375,6 @@ public class CoopNetPump implements EveryFrameScript {
                             + " a fresh start, tick \"" + coop.ui.CoopDesyncDialog.ADOPT_CAMPAIGN_CHECKBOX
                             + "\" in " + coop.ui.CoopDesyncDialog.ADOPT_CAMPAIGN_LOCATION
                             + " (-D" + ADOPT_CAMPAIGN_ID_PROPERTY + "=true for script launches)");
-        }
-        if (adoptCampaignIdSupplier.getAsBoolean()) {
-            campaignIdStore.accept(hostCampaignId);
-            consumeAdoptCampaignIdConsent();
-            CoopLog.warn(CoopNetPump.class, "Coop campaign id adopted by explicit override ("
-                    + ADOPT_CAMPAIGN_ID_PROPERTY + "=true): host=" + hostCampaignId
-                    + " replaced stored=" + stored + "; state divergence is knowingly accepted");
-            return true;
         }
         return rejectCampaignId(message,
                 "campaignId: host=" + hostCampaignId + " guest=" + stored
@@ -6356,7 +6400,7 @@ public class CoopNetPump implements EveryFrameScript {
         }
     }
 
-    private boolean rejectCampaignId(CoopMessages.Message message, String reason) {
+    private GuestIdentity rejectCampaignId(CoopMessages.Message message, String reason) {
         String correlationId = desyncCorrelationId();
         // Terminal, and the reason text already names the two remedies (a fresh campaign from the
         // host's seed, or -DcoopAdoptCampaignId); both need a relaunch, so retrying cannot help.
@@ -6370,7 +6414,7 @@ public class CoopNetPump implements EveryFrameScript {
         log("outbound", reject);
         CoopLog.warn(CoopNetPump.class, "Coop seed lock rejected: " + reason);
         noteDesync(reason, coop.ui.CoopDesyncReason.Source.SEED_LOCK, correlationId);
-        return false;
+        return GuestIdentity.REJECTED;
     }
 
     private void handleSeedLockAck(CoopMessages.Message message) {
@@ -6386,15 +6430,16 @@ public class CoopNetPump implements EveryFrameScript {
             // The dialog still shows, because otherwise the host learns nothing about why the guest
             // it was waiting for disappeared.
             sessionState.rejectHandshake(mismatch);
+            CoopFingerprintDiff.Snapshot local = fingerprintEvidence();
             CoopMessages.Message reject = CoopMessages.seedLockReject(
                     message.sessionId(),
                     service.nextSeq(),
                     clockMillis.getAsLong(),
-                    mismatch);
+                    mismatch, local);
             service.sendTo(message.senderId(), reject);
             log("outbound", reject);
             CoopLog.warn(CoopNetPump.class, "Coop seed lock rejected after guest ACK: " + mismatch);
-            dumpCanonicalFingerprint("host rejecting after guest ack");
+            dumpCanonicalFingerprint("host rejecting after guest ack", local.canonical());
             noteDesync(mismatch, coop.ui.CoopDesyncReason.Source.SEED_LOCK, correlationId);
             return;
         }
@@ -6409,7 +6454,7 @@ public class CoopNetPump implements EveryFrameScript {
         CoopLog.info(CoopNetPump.class,
                 "Coop seed lock accepted by guest sectorFingerprint=" + guestFingerprint);
         if (CoopDebug.diagnosticsEnabled()) {
-            dumpCanonicalFingerprint("host seed lock accepted");
+            dumpCanonicalFingerprint("host seed lock accepted", fingerprintEvidence().canonical());
         }
     }
 
@@ -6424,15 +6469,17 @@ public class CoopNetPump implements EveryFrameScript {
                     + " validated handshake");
             return;
         }
-        String reason = CoopMessages.requiredPayloadString(message, "reason");
+        CoopMessages.Payload payload = CoopMessages.payload(message);
+        String reason = payload.requiredString("reason");
         String correlationId = desyncCorrelationId();
         // Reached by both roles (the guest rejects the host's request, the host rejects the guest's
         // ack), and terminal only on the guest — same asymmetry as every other seed site.
         sessionState.rejectHandshake(reason, service.role() == CoopConnectionRole.GUEST);
         CoopLog.warn(CoopNetPump.class, "Coop seed lock rejected: " + reason);
-        // Both sides dump on a fingerprint reject so the two logs can be diffed entry-for-entry.
-        if (reason.contains("sectorFingerprint")) {
-            dumpCanonicalFingerprint("received seed-lock reject");
+        if (reason.startsWith("sectorFingerprint:")) {
+            noteFingerprintMismatch(reason, correlationId, "received seed-lock reject",
+                    fingerprintEvidence(), payload);
+            return;
         }
         noteDesync(reason, coop.ui.CoopDesyncReason.Source.SEED_LOCK, correlationId);
     }

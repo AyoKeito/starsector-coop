@@ -1,17 +1,17 @@
-# Starsector Coop V1 (0.2.1 preview)
+# Starsector Coop V1 (0.2.2 preview)
 
-Two people, two copies of Starsector 0.98.5a-RC5, one campaign. The sector is generated once from a
-shared seed and both of you fly around in it at the same time, on one calendar. The host's game is
+Two people, two copies of Starsector 0.98.5a-RC10, one campaign. Each PC generates the sector from
+the shared seed. Once the sectors match, both players fly on the same calendar. The host's game is
 the authority: it runs the NPC fleets, the markets, the economy and the colonies, and the guest's
 game mirrors them. One of you pilots each battle; the other can send their fleet in as an AI ally.
 Author: AyoKeito.
 
-Both players need the same `coop-0.2.1.zip` from the [preview release](https://github.com/AyoKeito/starsector-coop/releases/tag/v0.2.1).
+Both players need the same `coop-0.2.2.zip` from the [preview release](https://github.com/AyoKeito/starsector-coop/releases).
 Keep copies of both saves before updating.
 
 ## Requirements
 
-- Starsector `0.98.5a-RC5` on both PCs, in Normal campaign mode with Ironman off. Both players need
+- Starsector `0.98.5a-RC10` on both PCs, in Normal campaign mode with Ironman off. Both players need
   the same co-op build and the same versions of every other enabled mod.
 - The host's machine reachable from the guest, by one of: a VPN pseudo-LAN, IPv6, a port forward you
   add yourself, or UPnP/NAT-PMP. `docs/player/CONNECT.md` walks through all four and explains what

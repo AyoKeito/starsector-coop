@@ -65,6 +65,7 @@ export function diffStorms(host, guest, options = {}) {
   const project = (table, cells) => ({
     width: table.width, height: table.height, gridHash: table.gridHash,
     generation: table.generation, commitTimestamp: table.commitTimestamp,
+    intervalDurationDays: table.intervalDurationDays ?? null,
     cells: Object.fromEntries(common.map((key) => [key, cells.get(key)]))
   });
   const result = diffJson(project(host, hostCells), project(guest, guestCells), { tolerance: 0, ignore: [] });
@@ -95,6 +96,7 @@ export function diffStorms(host, guest, options = {}) {
 
 function snapshotMetadata(table) {
   return { revision: table.revision, generation: table.generation, commitTimestamp: table.commitTimestamp,
+    intervalDurationDays: table.intervalDurationDays ?? null,
     snapshotTimestamp: table.snapshotTimestamp, localLagMillis: table.timestamp - table.snapshotTimestamp,
     trackerCount: table.trackerCount, pendingControlCount: table.pendingControlCount };
 }
@@ -107,6 +109,11 @@ function validateManifest(table, instance) {
     throw new Error(`storms requires a nonnegative pendingControlCount on ${instance}`);
   }
   if (!table.available) return new Map();
+  // Bridges before 0.2.2 did not report the automaton's interval.
+  if ('intervalDurationDays' in table && (!Number.isFinite(table.intervalDurationDays)
+      || table.intervalDurationDays <= 0 || table.intervalDurationDays > 1_000_000)) {
+    throw new Error(`storms has an invalid intervalDurationDays on ${instance}`);
+  }
   for (const field of ['timestamp', 'commitTimestamp', 'snapshotTimestamp']) {
     if (!Number.isSafeInteger(table[field])) throw new Error(`storms requires an exact safe-integer ${field} on ${instance}`);
   }

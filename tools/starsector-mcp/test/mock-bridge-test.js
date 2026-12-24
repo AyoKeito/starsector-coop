@@ -595,7 +595,7 @@ test('ss_diff lights uses the strict manifest and raw-calendar comparator', asyn
 
 function stormManifest(role = 'HOST') {
   return { available: true, role, timestamp: -55628015052062, revision: 7, generation: 3,
-    commitTimestamp: -55628115052062, snapshotTimestamp: -55628015052062,
+    commitTimestamp: -55628115052062, snapshotTimestamp: -55628015052062, intervalDurationDays: 2,
     width: 8, height: 4, gridHash: 'a'.repeat(64), trackerCount: 2, pendingControlCount: 0,
     cells: [
       { i: 2, j: 1, gridValue: 1, state: 'SIGNAL', epoch: 11,
@@ -638,6 +638,7 @@ test('storm grid/generation and every native sampled timer remain gameplay compa
   const host = stormManifest();
   for (const mutate of [
     (table) => { table.gridHash = 'b'.repeat(64); }, (table) => { table.generation++; },
+    (table) => { table.intervalDurationDays = 1.75; },
     (table) => { table.commitTimestamp--; }, (table) => { table.width++; },
     (table) => { table.cells[0].gridValue = 2; }, (table) => { table.cells[0].state = 'STORM'; },
     ...['epoch', 'wait', 'signal', 'wane', 'maxSignal', 'maxWane', 'timeScale'].map((field) =>
@@ -648,6 +649,18 @@ test('storm grid/generation and every native sampled timer remain gameplay compa
     assert.equal(result.status, 'FAIL'); assert.equal(result.equal, false);
     assert.ok(result.differences.length > 0);
   }
+});
+
+test('storm intervals must be valid when present and remain optional on legacy pairs', () => {
+  const host = stormManifest(); const guest = stormManifest('GUEST');
+  for (const value of [0, -1, null, NaN, Infinity, 1_000_001]) {
+    guest.intervalDurationDays = value;
+    assert.throws(() => diffStorms(host, guest), /intervalDurationDays/);
+  }
+  delete guest.intervalDurationDays;
+  assert.equal(diffStorms(host, guest).status, 'FAIL');
+  delete host.intervalDurationDays;
+  assert.equal(diffStorms(host, guest).status, 'PASS');
 });
 
 test('local storm execution evidence is returned separately from shared-weather equality', () => {

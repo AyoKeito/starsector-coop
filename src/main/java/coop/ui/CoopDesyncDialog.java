@@ -463,8 +463,8 @@ public abstract class CoopDesyncDialog implements InteractionDialogPlugin, CoopD
                             + " already waiting.");
                     body.add("If the guest meant to start over inside your campaign instead, they tick"
                             + " \"" + ADOPT_CAMPAIGN_CHECKBOX + "\" in " + ADOPT_CAMPAIGN_LOCATION
-                            + " and launch again. That gives them a fresh world and leaves their old"
-                            + " save's progress behind.");
+                            + " and launch again. Starting fresh leaves their progress behind."
+                            + " The seed and sector must still match.");
                     return body;
                 }
                 body.add("Co-op stamps a campaign with an id the first time a session runs in it. The"
@@ -473,8 +473,17 @@ public abstract class CoopDesyncDialog implements InteractionDialogPlugin, CoopD
                 body.add(saveToLoadParagraph(reason.hostCampaignId(), readSaveIndex()));
                 body.add("If you meant to start over inside the host's campaign instead, tick \""
                         + ADOPT_CAMPAIGN_CHECKBOX + "\" in " + ADOPT_CAMPAIGN_LOCATION
-                        + " and launch again. That accepts a fresh world on this side and leaves this"
-                        + " save's progress behind.");
+                        + " and launch again. Starting fresh leaves your progress behind."
+                        + " The seed and sector must still match.");
+                return body;
+            }
+            if (!reason.hostFingerprint().isEmpty() && reason.hostSeed().equals(reason.guestSeed())) {
+                body.add("The sectors differ even though the seed check passed. Changing the campaign"
+                        + " ID cannot fix a difference in star systems or markets.");
+                body.add("If you played together before, both load saves from the same co-op checkpoint."
+                        + " For a new campaign, check mods that add systems after sector generation.");
+                body.add("Look for the COOP-SEED line in starsector.log. When both lists are available,"
+                        + " the rows below it show what differs.");
                 return body;
             }
             body.add("A co-op session needs both players in a sector built from the same seed. These"

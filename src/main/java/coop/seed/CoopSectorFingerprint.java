@@ -122,6 +122,21 @@ public final class CoopSectorFingerprint {
         return system != null && !system.hasTag(Tags.TEMPORARY_LOCATION);
     }
 
+    /** Optional context for a mismatch. Neither tag excludes a permanent system from the lock. */
+    public static String taggedSystemIds(SectorAPI sector) {
+        if (sector == null) {
+            return "";
+        }
+        List<String> ids = new ArrayList<>();
+        for (StarSystemAPI system : sector.getStarSystems()) {
+            if (includeSystem(system) && (system.hasTag(Tags.THEME_HIDDEN)
+                    || system.hasTag(Tags.NOT_RANDOM_MISSION_TARGET))) {
+                ids.add(normalize(system.getId()));
+            }
+        }
+        return String.join("\n", ids);
+    }
+
     /**
      * Hidden markets are dynamically-placed pirate/Luddic-Path bases (created with
      * {@code setHidden(true)} and an engine {@code genUID} id, added/removed on a timer all

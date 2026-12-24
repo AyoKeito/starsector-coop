@@ -1,6 +1,7 @@
 package coop.ui;
 
 import coop.net.CoopConnectionRole;
+import coop.seed.CoopFingerprintDiff;
 import coop.util.CoopLog;
 
 import java.util.List;
@@ -33,6 +34,8 @@ public final class CoopDoctorMarker {
      * to, so the marker only needs enough of it to be recognisable in a search.
      */
     static final int MAX_REASON_CHARS = 300;
+    private static final int EXAMPLES_PER_SIDE = 8;
+    private static final int MAX_EXAMPLE_CHARS = 192;
 
     private CoopDoctorMarker() {
     }
@@ -89,12 +92,46 @@ public final class CoopDoctorMarker {
      */
     public static void log(CoopDesyncReason reason, String sessionId, CoopConnectionRole role,
                            String localName, String remoteName) {
+        log(reason, sessionId, role, localName, remoteName, null);
+    }
+
+    public static void log(CoopDesyncReason reason, String sessionId, CoopConnectionRole role,
+                           String localName, String remoteName, CoopFingerprintDiff diff) {
         try {
-            CoopLog.warn(CoopDoctorMarker.class, format(reason, sessionId, role, localName, remoteName));
+            String marker = format(reason, sessionId, role, localName, remoteName);
+            if (diff == null) {
+                CoopLog.warn(CoopDoctorMarker.class, marker);
+                return;
+            }
+            String totals = diff.hostEntries() == diff.guestEntries()
+                    ? " mismatched=" + diff.hostOnly().size() + "/" + diff.hostEntries()
+                    : " hostEntries=" + diff.hostEntries() + " guestEntries=" + diff.guestEntries();
+            CoopLog.warn(CoopDoctorMarker.class, marker + totals
+                    + " hostOnly=" + diff.hostOnly().size() + " guestOnly=" + diff.guestOnly().size()
+                    + (diff.taggedSystemsOnly()
+                    ? " hint=\"Check mods that add systems after generation using unseeded randomness\""
+                    : ""));
+            // Keep the marker selectable as one line. Never put peer text into the reason or the UI.
+            StringBuilder rows = new StringBuilder("Coop sector differences (- host, + guest)");
+            appendRows(rows, "-", diff.hostOnly());
+            appendRows(rows, "+", diff.guestOnly());
+            CoopLog.warn(CoopDoctorMarker.class, rows.toString());
         } catch (Throwable ex) {
             // A diagnostic that can take down the frame that is trying to end the session cleanly is
             // worse than no diagnostic. The dialog is the player-facing half and does not need this.
             CoopLog.warn(CoopDoctorMarker.class, "Coop could not write the desync doctor marker", ex);
+        }
+    }
+
+    private static void appendRows(StringBuilder out, String sign, List<String> rows) {
+        int shown = Math.min(rows.size(), EXAMPLES_PER_SIDE);
+        for (int i = 0; i < shown; i++) {
+            String row = rows.get(i);
+            out.append('\n').append(sign).append(' ').append(escape(row.length() <= MAX_EXAMPLE_CHARS
+                    ? row : row.substring(0, MAX_EXAMPLE_CHARS) + "..."));
+        }
+        if (shown < rows.size()) {
+            out.append('\n').append(sign).append(" ... ").append(rows.size() - shown).append(" more");
         }
     }
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.2 preview (unreleased)
+
+This preview targets **Starsector 0.98.5a-RC10**. Back up both saves before updating.
+
+- Updated the engine hooks for shared fast-forward and the guest's star system. The co-op
+  version of `Misc` includes RC10's check for functional heavy industry.
+- Fixed a storm sync failure that could leave the guest with outdated hyperspace weather
+  when the host updated the storm timer one frame after the grid changed.
+- Fixed [#6](https://github.com/AyoKeito/starsector-coop/issues/6). A rejected connection now
+  leaves the guest's campaign ID and permission to adopt a different ID intact.
+- When seeds match but sectors differ, the `COOP-SEED` log shows counts and examples from
+  each side when available. Mods that generate different systems on each PC can still block play.
+
 ## 0.2.1 preview
 
 This preview targets **Starsector 0.98.5a-RC5**. Back up both co-op saves and install

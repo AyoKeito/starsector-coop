@@ -55,6 +55,13 @@ What comes after `reason` depends on the code: seeds, fingerprints and campaign 
 `modGameVersion` and `gameVersion` for `COOP-GAME`; `cause`, `graceSeconds` and `retryable` for
 `COOP-SESSION`. A value nobody supplied prints `<none>`.
 
+For a `sectorFingerprint` refusal, include the **Coop sector differences** block below the doctor
+line. `mismatched=3/327` means three of 327 entries on each side had no match. When the totals
+differ, the line gives both totals. Minus rows belong only to the host and plus rows only to the
+guest. Each side shows up to eight examples. A mod hint is a lead to investigate. If the block
+is missing or incomplete, both logs still contain the full local lists under `Coop fingerprint canonical`
+when the game could read them.
+
 `COOP-GAME` is the only one of the four that is decided before anything connects: your Starsector is
 not the version the mod was built for, so no port was opened and no connection was attempted. Both
 players get it independently, and each log names that machine's own pair.

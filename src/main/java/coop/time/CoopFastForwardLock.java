@@ -35,8 +35,8 @@ import java.util.Objects;
  * public API only — exactly the old {@code settings.json} 1x lock, now applied at runtime.
  *
  * <p>The game's script classloader permits {@code java.lang.invoke} for resolving engine handles.
- * On 0.98.5a-RC5, {@code CampaignState.processInput} reads toggle mode through
- * {@code StarfarerSettings.Oo0000()}. The {@code if(boolean)} overload writes the same flag.
+ * On 0.98.5a-RC10, {@code CampaignState.processInput} reads toggle mode through
+ * {@code StarfarerSettings.Oo0000()}. The setter name starts with U+00F6 followed by five zeros.
  */
 public final class CoopFastForwardLock {
 
@@ -48,6 +48,8 @@ public final class CoopFastForwardLock {
     public static final String DISABLE_PROPERTY = CoopOptionsRegistry.FF_DISABLE;
 
     private static final String MULT_KEY = "campaignSpeedupMult";
+    static final String TOGGLE_GETTER = "Oo0000";
+    static final String TOGGLE_SETTER = "\u00f600000";
 
     /**
      * The engine seam. Every method may throw: the production implementation is a bundle of
@@ -279,9 +281,9 @@ public final class CoopFastForwardLock {
         Class<?> settingsClass = Class.forName("com.fs.starfarer.settings.StarfarerSettings",
                 false, campaignStateClass.getClassLoader());
         MethodHandles.Lookup settingsLookup = MethodHandles.publicLookup();
-        MethodHandle toggleGetter = settingsLookup.findStatic(settingsClass, "Oo0000",
+        MethodHandle toggleGetter = settingsLookup.findStatic(settingsClass, TOGGLE_GETTER,
                 MethodType.methodType(boolean.class));
-        MethodHandle toggleSetter = settingsLookup.findStatic(settingsClass, "if",
+        MethodHandle toggleSetter = settingsLookup.findStatic(settingsClass, TOGGLE_SETTER,
                 MethodType.methodType(void.class, boolean.class));
         return new EngineHandles(campaignStateClass, ffGetter, ffSetter, toggleGetter, toggleSetter);
     }

@@ -1,5 +1,6 @@
 package coop.time;
 
+import coop.testing.InstalledEngine;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -10,10 +11,20 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The engine classes are not on the test classpath and must never be initialized outside the game,
- * so everything here runs against the injected {@code Handles}/{@code MultSetting} seams.
+ * Inspect real engine signatures without loading the engine. Behavior tests use injected handles.
  */
 class CoopFastForwardLockTest {
+
+    @Test
+    void installedEngineProvidesFastForwardAndToggleSignatures() {
+        String state = InstalledEngine.signatures("com.fs.starfarer.campaign.CampaignState");
+        String settings = InstalledEngine.signatures("com.fs.starfarer.settings.StarfarerSettings");
+        assertTrue(state.contains("boolean fastForward;"), "CampaignState.fastForward");
+        assertTrue(settings.contains("public static boolean " + CoopFastForwardLock.TOGGLE_GETTER + "();"),
+                "StarfarerSettings toggle getter");
+        assertTrue(settings.contains("public static void " + CoopFastForwardLock.TOGGLE_SETTER + "(boolean);"),
+                "StarfarerSettings toggle setter");
+    }
 
     @Test
     void enforceForcesToggleModeAndTheSharedMultiplier() {

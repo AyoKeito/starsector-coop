@@ -1,6 +1,7 @@
 package coop.net;
 
 import coop.handshake.CoopHandshakeManifest;
+import coop.seed.CoopFingerprintDiff;
 import coop.session.CoopPlayerInfo;
 
 import java.nio.charset.StandardCharsets;
@@ -771,10 +772,17 @@ public final class CoopMessages {
 
     public static Message handshakeManifest(long seq, long sentAtMillis, CoopHandshakeManifest manifest,
                                              boolean ironMode) {
+        return handshakeManifest(seq, sentAtMillis, manifest, ironMode, "");
+    }
+
+    static Message handshakeManifest(long seq, long sentAtMillis, CoopHandshakeManifest manifest,
+                                     boolean ironMode, String fingerprintHint) {
         Objects.requireNonNull(manifest, "manifest");
         return new Message(Type.HANDSHAKE_MANIFEST, null, seq, sentAtMillis,
                 "{\"manifestJson\":\"" + escapeJson(manifest.toJson()) + "\","
-                        + "\"ironMode\":\"" + ironMode + "\"}");
+                        + "\"ironMode\":\"" + ironMode + "\""
+                        + (fingerprintHint == null || fingerprintHint.length() != 64 ? ""
+                            : ",\"fingerprintHint\":\"" + escapeJson(fingerprintHint) + "\"") + "}");
     }
 
     public static Message handshakeResultAccept(long seq, long sentAtMillis, String sessionId) {
@@ -801,13 +809,20 @@ public final class CoopMessages {
     public static Message seedLockRequest(String sessionId, long seq, long sentAtMillis, long seedLong,
                                           String seedString, String sectorFingerprint, String campaignId,
                                           boolean campaignIdMinted) {
+        return seedLockRequest(sessionId, seq, sentAtMillis, seedLong, seedString, sectorFingerprint,
+                campaignId, campaignIdMinted, CoopFingerprintDiff.Snapshot.EMPTY);
+    }
+
+    static Message seedLockRequest(String sessionId, long seq, long sentAtMillis, long seedLong,
+                                   String seedString, String sectorFingerprint, String campaignId,
+                                   boolean campaignIdMinted, CoopFingerprintDiff.Snapshot evidence) {
         return new Message(Type.SEED_LOCK_REQUEST, requireText(sessionId, "sessionId"), seq, sentAtMillis,
                 "{\"seedLong\":" + seedLong + ","
                         + "\"seedString\":\"" + escapeJson(requireText(seedString, "seedString")) + "\","
                         + "\"sectorFingerprint\":\""
                         + escapeJson(requireText(sectorFingerprint, "sectorFingerprint")) + "\","
                         + "\"campaignId\":\"" + escapeJson(requireText(campaignId, "campaignId")) + "\","
-                        + "\"campaignIdMinted\":\"" + campaignIdMinted + "\"}");
+                        + "\"campaignIdMinted\":\"" + campaignIdMinted + "\"" + evidenceFields(evidence) + "}");
     }
 
     public static Message seedLockAck(String sessionId, long seq, long sentAtMillis, String sectorFingerprint) {
@@ -817,8 +832,26 @@ public final class CoopMessages {
     }
 
     public static Message seedLockReject(String sessionId, long seq, long sentAtMillis, String reason) {
+        return seedLockReject(sessionId, seq, sentAtMillis, reason, CoopFingerprintDiff.Snapshot.EMPTY);
+    }
+
+    static Message seedLockReject(String sessionId, long seq, long sentAtMillis, String reason,
+                                  CoopFingerprintDiff.Snapshot evidence) {
         return new Message(Type.SEED_LOCK_REJECT, requireText(sessionId, "sessionId"), seq, sentAtMillis,
-                "{\"reason\":\"" + escapeJson(reason == null ? "" : reason) + "\"}");
+                "{\"reason\":\"" + escapeJson(reason == null ? "" : reason) + "\"" + evidenceFields(evidence) + "}");
+    }
+
+    private static String evidenceFields(CoopFingerprintDiff.Snapshot evidence) {
+        if (!evidence.usable()) {
+            return "";
+        }
+        return ",\"sectorEntries\":\"" + escapeJson(evidence.canonical())
+                + "\",\"taggedSystems\":\"" + escapeJson(evidence.taggedSystemIds()) + "\"";
+    }
+
+    static CoopFingerprintDiff.Snapshot fingerprintEvidence(Payload payload) {
+        return new CoopFingerprintDiff.Snapshot(payload.optionalString("sectorEntries", ""),
+                payload.optionalString("taggedSystems", ""));
     }
 
     /**

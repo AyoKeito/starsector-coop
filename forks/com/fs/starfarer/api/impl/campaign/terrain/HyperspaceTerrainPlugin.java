@@ -1,6 +1,6 @@
 package com.fs.starfarer.api.impl.campaign.terrain;
 
-// COOP FORK: pinned Starsector 0.98.5a-RC5 starfarer.api.zip source.
+// COOP FORK: pinned Starsector 0.98.5a-RC10 starfarer.api.zip source.
 // Upstream SHA-256: 98a665210b00caa1e3237a9c83db5edfe2499d71a53270d8cba9b5d800c066c8
 // Native classes/serialized fields are retained; shared weather crosses only coop.storm.
 
@@ -2073,8 +2073,7 @@ public class HyperspaceTerrainPlugin extends BaseTiledTerrain { // implements Ne
 			throw new IllegalArgumentException("Storm terrain dimensions do not match Host");
 		}
 		boolean sameGrid = coopEncodedGrid != null && coopEncodedGeneration == snapshot.generation()
-				&& coopEncodedGrid.equals(snapshot.encodedCells())
-				&& auto.getInterval().getIntervalDuration() == snapshot.intervalDurationDays();
+				&& coopEncodedGrid.equals(snapshot.encodedCells());
 		byte[][] grid = sameGrid ? null : CoopStormGrid.decode(snapshot.encodedCells(), snapshot.width(), snapshot.height());
 		CellStateTracker[][] replacement = new CellStateTracker[tiles.length][tiles[0].length];
 		for (CoopStormSnapshot.Tracker row : snapshot.trackers()) {
@@ -2087,7 +2086,13 @@ public class HyperspaceTerrainPlugin extends BaseTiledTerrain { // implements Ne
 			if (cell.isStorming() && cell.flicker == null) { cell.flicker = new FlickerUtilV2(); cell.flicker.newBurst(); }
 			replacement[row.i()][row.j()] = cell;
 		}
-		if (!sameGrid) auto.coopApply(grid, snapshot.generation(), snapshot.intervalDurationDays());
+		float intervalDays = snapshot.intervalDurationDays();
+		if (!sameGrid) {
+			auto.coopApply(grid, snapshot.generation(), intervalDays);
+		} else if (auto.getInterval().getIntervalDuration() != intervalDays) {
+			// The host can roll its interval one frame after swapping the grid.
+			auto.getInterval().setInterval(intervalDays, intervalDays);
+		}
 		activeCells = replacement;
 		coopRevision = snapshot.revision(); coopCommitTimestamp = snapshot.commitTimestamp();
 		coopSnapshotTimestamp = snapshot.snapshotTimestamp(); coopGuestElapsedDays = 0f;
@@ -2119,6 +2124,7 @@ public class HyperspaceTerrainPlugin extends BaseTiledTerrain { // implements Ne
 		int[][] grid = auto.getCells();
 		result.put("available", true); result.put("timestamp", Global.getSector().getClock().getTimestamp());
 		result.put("revision", coopRevision); result.put("generation", auto.coopGeneration());
+		result.put("intervalDurationDays", auto.getInterval().getIntervalDuration());
 		result.put("commitTimestamp", coopCommitTimestamp); result.put("snapshotTimestamp", coopSnapshotTimestamp);
 		result.put("width", grid.length); result.put("height", grid[0].length);
 		try {

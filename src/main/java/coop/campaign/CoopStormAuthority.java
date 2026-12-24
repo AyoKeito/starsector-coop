@@ -138,10 +138,11 @@ public final class CoopStormAuthority {
             throw new IllegalArgumentException("Stale storm checkpoint");
         if (incoming.revision() == previous.revision() && !incoming.equals(previous))
             throw new IllegalArgumentException("Conflicting duplicate storm revision");
+        // The automaton swaps cells on expiry. IntervalUtil draws the next duration on
+        // the following advance, so two revisions of one grid can have different timers.
         if (incoming.generation() == previous.generation()
                 && (!incoming.encodedCells().equals(previous.encodedCells())
                     || incoming.commitTimestamp() != previous.commitTimestamp()
-                    || incoming.intervalDurationDays() != previous.intervalDurationDays()
                     || incoming.width() != previous.width() || incoming.height() != previous.height()))
             throw new IllegalArgumentException("Storm grid changed without a native generation commit");
     }

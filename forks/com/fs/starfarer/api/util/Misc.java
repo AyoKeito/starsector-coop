@@ -2,11 +2,11 @@
  * ==========================================================================================
  * COOP FORK - DO NOT EDIT GAMEPLAY LOGIC. Targeted RNG determinism fork only.
  * ------------------------------------------------------------------------------------------
- * Starsector version : 0.98.5a-RC5
+ * Starsector version : 0.98.5a-RC10
  * Original source     : starfarer.api.zip!/com/fs/starfarer/api/util/Misc.java
  * Compiled into       : mods/coop/jars/coop-forks.jar (prepended to vmparams -classpath
  *                       ahead of starfarer.api.jar so the JVM resolves this copy first).
- * RNG replacements (vs vanilla 0.98.5a-RC5 source):
+ * RNG replacements (vs vanilla 0.98.5a-RC10 source):
  *   - line ~241  : `public static Random random = new Random();`
  *                  -> coop session-seeded default via CoopRandom.ofOrDefault("Misc.random").
  *   - line ~3482 : `return seedUniquifier() ^ System.nanoTime();`
@@ -5328,6 +5328,17 @@ public class Misc {
 		return heavyIndustry;
 	}
 	
+	public static boolean hasFunctionalHeavyIndustry(MarketAPI market) {
+		boolean heavyIndustry = false;
+		for (Industry curr : market.getIndustries()) {
+			if (!curr.isFunctional()) continue;
+			if (curr.getSpec().hasTag(Industries.TAG_HEAVYINDUSTRY)) {
+				heavyIndustry = true;
+			}
+		}
+		return heavyIndustry;
+	}
+
 	public static boolean hasOrbitalStation(MarketAPI market) {
 		for (Industry curr : market.getIndustries()) {
 			if (curr.getSpec().hasTag(Industries.TAG_STATION)) {

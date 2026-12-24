@@ -122,7 +122,7 @@ public final class CoopCampaignGuard {
      * @param expectedCampaignId the invite's campaign id; blank means nothing to check
      * @param index              every save row known on this machine
      * @param adoptConsent       whether {@code coop.adoptCampaignId} was given for this launch, which
-     *                           is the one gesture that overrides the seed lock
+     *                           permits a campaign id change if both sector checks pass
      */
     public static Notice onNewGame(String expectedCampaignId, List<CoopSaveIndexSchema.Row> index,
                                    boolean adoptConsent) {
@@ -140,8 +140,8 @@ public final class CoopCampaignGuard {
                         + "\n\nThe seed lock turns a fresh start down as already in flight, so this"
                         + " new game will not be let into the session. Load that save instead, or"
                         + " start over on purpose with Start over inside the host's campaign on the"
-                        + " Developer tab of the launcher's Settings window (it loses the other player's"
-                        + " progress).");
+                        + " Developer tab of the launcher's Settings window. A fresh start loses your"
+                        + " progress and still requires a matching seed and sector.");
     }
 
     /**

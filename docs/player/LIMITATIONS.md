@@ -72,10 +72,15 @@ that generate the world are not in it, so opening it without a host is unsupport
 Both saves need the mod. Once a campaign has been played in co-op it cannot be loaded without the
 mod enabled.
 
-**Rejoining is by loading the co-op autosave, not by starting a New Game.** The mod writes a
-coordinated autosave carrying the campaign's id. A fresh campaign on the same seed is refused,
-because the host's campaign is already in flight and a brand new one is not it. There is an override
-for the case where the guest's save is genuinely gone, and it costs the guest everything they had.
+**To rejoin, load the coordinated co-op autosave.** If the guest's save is gone, the launcher's
+fresh-start option lets the guest adopt the host's campaign ID. The guest loses prior progress,
+and the seed, permanent systems and visible markets must still match.
+
+**The same seed can produce different sectors.** Some mods add systems after generation using
+random choices independent of the seed. [Knights of Ludd 1.4.0](https://github.com/Dal-041/Knights_of_Ludd/blob/1.4.0/src/org/selkie/zea/world/PrepareAbyss.java#L493-L514)
+adds three such systems. Different names or positions can trigger `COOP-SEED` even with identical
+mod lists. Check the [sector differences in the log](REPORTING.md). For a new campaign, test with
+the suspect mod disabled on both PCs. Keep the original mod list for existing saves.
 
 The launcher names the save to load, down to the character, the level, the save time and the folder,
 so two campaigns' autosaves cannot be confused. Load a save from a different campaign, or one that

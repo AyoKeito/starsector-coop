@@ -18,10 +18,8 @@ public final class CoopSeedSync {
     public static final String PERSISTENT_SECTOR_FINGERPRINT = "coop.sectorFingerprint";
     /**
      * Per-campaign identity (Phase 6b). Host-minted once at first seed lock, adopted by the guest,
-     * and carried in every {@code SEED_LOCK_REQUEST} for the life of the campaign. This is what
-     * distinguishes "the same campaign, resumed" from "a fresh re-roll of the same seed" — the
-     * seed string and structural fingerprint are pure functions of the seed and pass identically
-     * for both.
+     * and carried in every {@code SEED_LOCK_REQUEST} for the life of the campaign. This distinguishes
+     * a resumed campaign from a new one even when both seed and structural fingerprint match.
      */
     public static final String PERSISTENT_CAMPAIGN_ID = "coop.campaignId";
     /**

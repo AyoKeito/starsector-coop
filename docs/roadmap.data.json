@@ -10,19 +10,19 @@
       "key": "built",
       "icon": "✓",
       "label": "Built",
-      "note": "The 0.2.1 preview targets Starsector 0.98.5a-RC5, and 0.1.5 remains stable."
+      "note": "The 0.2.2 preview targets Starsector 0.98.5a-RC10 and reports sector differences at connection time."
     },
     {
       "key": "partial",
       "icon": "◐",
       "label": "In progress",
-      "note": "P26 is merged into main with M4/M5 visual acceptance still open."
+      "note": "P26 is on main, with M4 and M5 visual checks still open."
     },
     {
       "key": "next",
       "icon": "▶",
       "label": "Next up",
-      "note": "Run the paired native P26 storm and ghost/trail visual checks."
+      "note": "Compare storm effects, sensor ghosts and trails on both RC10 clients."
     },
     {
       "key": "queued",
@@ -37,14 +37,14 @@
       "note": "P26 awaits visual checks, P22/P25/P27 remain queued, and P33 has native follow-ups."
     }
   ],
-  "hereHead": "You are here: RC5 preview ready; P26 visual checks remain.",
-  "here": "<b>0.2.1 targets Starsector 0.98.5a-RC5.</b> The port ran fresh and migrated campaigns on two clients. The stable release is still 0.1.5. Next are paired M4 storm and M5 ghost and trail visual checks. Guest-proximity encounter generation remains open.",
+  "hereHead": "0.2.2 preview for RC10",
+  "here": "<b>Both campaign checks passed on Starsector 0.98.5a-RC10.</b> The <a href=\"RELEASE_0_2_2_SMOKE_2026-12-24.md\">two-client smoke test</a> covered fresh and migrated RC5 campaigns, including storm sync after reload. Next, compare storm effects, sensor ghosts and trails on both screens.",
   "attention": [
     {
       "sev": "scope",
       "sevLabel": "P26 remaining milestones",
       "head": "Verify M4 storms and M5 ghosts/trails",
-      "state": "paired native visual checks open on main",
+      "state": "paired visual checks still open",
       "body": "Compare shared storm phases and clearing, owner-only strikes and boosts, Guest-local ghosts and shared trail rendering. The <a href=\"P26_REMAINING_TESTS.md\">P26 test checklist</a> has the setup and pass criteria."
     },
     {
@@ -85,7 +85,7 @@
     {
       "sev": "risk",
       "sevLabel": "maintenance",
-      "head": "Vanilla classpath forks are pinned to 0.98.5a-RC5",
+      "head": "Vanilla classpath forks are pinned to 0.98.5a-RC10",
       "state": "guarded, re-fork on game update",
       "body": "On an engine update, re-extract every fork and reapply its <code>COOP FORK</code> hunks, then update the pinned version. Pass: version guards, fork-marker checks and native-hook smoke tests succeed on the updated engine. Follow <code>starsector-runtime-limitations.md</code>, Classpath forks; current fork scope is listed in the codebase map."
     }

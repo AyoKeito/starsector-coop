@@ -41,6 +41,17 @@ class CoopSectorFingerprintTest {
     }
 
     @Test
+    void hiddenAndMissionExcludedSystemsGiveHintsButStillAffectTheLock() {
+        StarSystemAPI hidden = system("hidden", false, 1, 2, Tags.THEME_HIDDEN);
+        StarSystemAPI excluded = system("excluded", false, 3, 4, Tags.NOT_RANDOM_MISSION_TARGET);
+        StarSystemAPI temporary = system("temp", true, 5, 6, Tags.THEME_HIDDEN);
+        StarSystemAPI core = system("core", false, 7, 8);
+        SectorAPI sector = sector(List.of(hidden, excluded, temporary, core), List.of());
+        assertEquals("hidden\nexcluded", CoopSectorFingerprint.taggedSystemIds(sector));
+        assertEquals("core||0||7|8\nexcluded||0||3|4\nhidden||0||1|2", CoopSectorFingerprint.canonical(sector));
+    }
+
+    @Test
     void temporaryMarketDoesNotLeakIntoPermanentSystemWithTheSameId() {
         StarSystemAPI permanent = system("deep space", false, 10f, 20f);
         StarSystemAPI temporary = system("deep space", true, 300f, 400f);
@@ -165,10 +176,10 @@ class CoopSectorFingerprintTest {
                 "abandoning drops the entry again on both sides, back to the pre-colony fingerprint");
     }
 
-    private static StarSystemAPI system(String id, boolean temporary, float x, float y) {
+    private static StarSystemAPI system(String id, boolean temporary, float x, float y, String... tags) {
         return proxy(StarSystemAPI.class, (proxy, method, args) -> switch (method.getName()) {
             case "getId" -> id;
-            case "hasTag" -> temporary && Tags.TEMPORARY_LOCATION.equals(args[0]);
+            case "hasTag" -> (temporary && Tags.TEMPORARY_LOCATION.equals(args[0])) || List.of(tags).contains(args[0]);
             case "getHyperspaceAnchor" -> null;
             case "getLocation" -> new Vector2f(x, y);
             default -> throw new AssertionError("Unexpected system call: " + method.getName());

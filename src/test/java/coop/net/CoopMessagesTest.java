@@ -2,6 +2,7 @@ package coop.net;
 
 import coop.session.CoopPlayerInfo;
 import coop.handshake.CoopHandshakeManifest;
+import coop.seed.CoopFingerprintDiff;
 import coop.stats.CoopSessionStats;
 import coop.stats.CoopSessionStatsCodec;
 import org.junit.jupiter.api.Test;
@@ -216,6 +217,22 @@ class CoopMessagesTest {
         assertEquals("false", payload.get("accepted"));
         assertEquals("", payload.get("sessionId"));
         assertEquals("mod utility.version: host=1.0.0 guest=1.1.0", payload.get("diff"));
+    }
+
+    @Test
+    void seedDiagnosticsAreOptionalBoundedAndRoundTripWithoutChangingTheRejectReason() {
+        var snapshot = new CoopFingerprintDiff.Snapshot("a\"\\界||0||1|2\nb||0||3|4", "a\"\\界\nb");
+        for (CoopMessages.Message message : List.of(
+                CoopMessages.seedLockRequest("s", 1, 2, 3, "seed", "hash", "id", true, snapshot),
+                CoopMessages.seedLockReject("s", 1, 2, "reason", snapshot))) {
+            var decoded = CoopMessages.decode(CoopMessages.encode(message));
+            assertEquals(snapshot, CoopMessages.fingerprintEvidence(CoopMessages.payload(decoded)));
+        }
+        var tooLarge = new CoopFingerprintDiff.Snapshot("界".repeat(23000), "");
+        assertEquals(CoopMessages.seedLockReject("s", 1, 2, "reason"),
+                CoopMessages.seedLockReject("s", 1, 2, "reason", tooLarge));
+        assertEquals(CoopMessages.seedLockRequest("s", 1, 2, 3, "seed", "hash", "id", true),
+                CoopMessages.seedLockRequest("s", 1, 2, 3, "seed", "hash", "id", true, tooLarge));
     }
 
     @Test

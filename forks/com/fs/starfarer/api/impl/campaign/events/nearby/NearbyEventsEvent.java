@@ -140,7 +140,7 @@ public class NearbyEventsEvent extends BaseEventPlugin implements RouteFleetSpaw
 	}
 	
 	protected void maybeSpawnDerelictShip() {
-		// COOP FORK (0.98.5a-RC5): only the host rolls floating wrecks. Distress-call logic is unchanged.
+		// COOP FORK (0.98.5a-RC10): only the host rolls floating wrecks. Distress-call logic is unchanged.
 		if (coop.ambient.CoopWreckBridge.isGuestMode()) return;
 		CampaignFleetAPI playerFleet = Global.getSector().getPlayerFleet();
 		coopTrySpawnDerelictNear(playerFleet);

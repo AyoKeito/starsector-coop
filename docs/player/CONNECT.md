@@ -19,7 +19,7 @@ startup and writes what happened to the log.
 A VPN can bypass carrier NAT without router changes, but both PCs still need a working VPN route
 and firewall access. If you prefer to avoid router setup, start there.
 
-Both PCs need Starsector 0.98.5a-RC5 and the same packaged co-op build. Install the preview ZIP
+Both PCs need Starsector 0.98.5a-RC10 and the same packaged co-op build. Install the preview ZIP
 manually from its release page. See [INSTALL.md](INSTALL.md#2-unpack-the-mod).
 
 Before you load anything, find out whether the two of you can reach each other: the host presses
@@ -463,17 +463,17 @@ not the save.
 When a session is refused or ends with a reason, you get a dialog written for that reason, and a code
 you can search the log for. There are four codes.
 
-**`COOP-SEED` means the two of you are not in the same sector, or not in the same campaign.** The
-sector version opens with "Your sector and the host's sector are not the same." and gives each side
-the instruction that side can act on: the host is told to read its seed out, the guest is told to
-start a new campaign and type that seed into the seed field on the New Game screen. Below the remedy
-sit both seeds and the first 8 characters of each sector fingerprint, side by side, worded as "yours"
-and "the host's", so you can read them to each other and confirm you are looking at the same
-difference. The campaign version opens with "This save is not from the host's co-op campaign.",
-because co-op stamps a campaign with an id the first time a session runs in it, and points you at the
-co-op save from that campaign. Ticking "Start over inside the host's campaign (guest)" on the
-Developer tab of the launcher's Settings window is named there as the way to take the host's world
-instead, at the cost of this save's progress. Neither version offers a "join anyway".
+**`COOP-SEED` means the campaign ID, seed or sector fingerprint differs.** Check the reason on
+the doctor line in `starsector.log`.
+
+- **`campaignId`** — Load the guest's co-op autosave for this campaign. If it is gone, the
+  launcher's **Start over inside the host's campaign (guest)** option allows an ID change.
+  Starting fresh loses the guest's progress. The seed and sector checks still apply.
+- **`seedString`** — For a new campaign, paste a fresh invite from the host into the guest's
+  launcher and start a New Game.
+- **`sectorFingerprint`** — Both players should load saves from the same co-op checkpoint. For
+  a new campaign, check [mods that add systems](LIMITATIONS.md#saves) and the [rows below the
+  doctor line](REPORTING.md). Reusing the seed alone may produce another mismatch.
 
 **`COOP-MODS` means the two installs differ.** One line per differing mod, each with its own verdict
 and its own remedy, and the remedy points at whichever side is actually behind rather than always at

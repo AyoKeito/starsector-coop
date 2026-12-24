@@ -40,7 +40,7 @@ import java.util.Map;
  *   {@code ironMode: guest=true}, {@code handshakeManifest: <exception>}</li>
  *   <li>{@code CoopSeedSync.seedStringMismatch} - {@code seedString: host=.. guest=..}</li>
  *   <li>{@code CoopSeedSync.fingerprintMismatch} - {@code sectorFingerprint: host=.. guest=..}</li>
- *   <li>{@code CoopNetPump.checkOrAdoptCampaignId} - {@code campaignId: host=.. guest=..; <advice>}</li>
+ *   <li>{@code CoopNetPump.checkGuestIdentity} - {@code campaignId: host=.. guest=..; <advice>}</li>
  *   <li>{@code CoopReconnectCoordinator.rejectReason} and its {@code REASON_*} constants</li>
  * </ul>
  */

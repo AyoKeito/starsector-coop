@@ -1,5 +1,5 @@
 /*
- * COOP FORK - pinned Starsector 0.98.5a-RC5 canonical slipstream fade hook.
+ * COOP FORK - pinned Starsector 0.98.5a-RC10 canonical slipstream fade hook.
  * Original source: starfarer.api.zip!/com/fs/starfarer/api/impl/campaign/abilities/GenerateSlipsurgeAbility.java
  * Only SlipsurgeFadeInScript gains a controlled guard and primitive cursor hooks.
  * No native instance fields or save references are added. Without a registered non-dynamic
@@ -118,7 +118,7 @@ public class GenerateSlipsurgeAbility extends DurationAbilityWithCost2 {
 		}
 
 		// COOP FORK: primitive cursor access for deserialized native scripts; no constructor mapping.
-		public static String coopFadeHookVersion() { return "0.98.5a-RC5/canonical-fade-1"; }
+		public static String coopFadeHookVersion() { return "0.98.5a-RC10/canonical-fade-1"; }
 		public SlipstreamTerrainPlugin2 coopFadeOwner() { return plugin; }
 		public CoopSlipstreamFadeBridge.SurgeWaveState coopCaptureFadeState() {
 			return new CoopSlipstreamFadeBridge.SurgeWaveState(true, done, index, elapsed, maxElapsed);

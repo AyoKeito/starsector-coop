@@ -100,6 +100,20 @@ class CoopDesyncDialogTest {
     }
 
     @Test
+    void aFingerprintOnlyRefusalExplainsWhyRepeatingTheSeedMayFail() {
+        CoopDesyncReason reason = CoopDesyncReason.classify(
+                CoopSeedSync.fingerprintMismatch(HOST_FP, GUEST_FP), CoopDesyncReason.Source.SEED_LOCK);
+        for (CoopConnectionRole role : List.of(CoopConnectionRole.GUEST, CoopConnectionRole.HOST)) {
+            RecordingDialog panel = show(CoopDesyncDialog.forReason(reason, role, () -> { }, null));
+            String body = String.join("\n", panel.text.paragraphs);
+            assertTrue(body.contains("seed check passed"), body);
+            assertTrue(body.contains("same co-op checkpoint"), body);
+            assertTrue(body.contains("mods that add systems"), body);
+            assertFalse(body.contains("fresh invite"), body);
+        }
+    }
+
+    @Test
     void theSeedDialogIsAHardBlockWithNoJoinAnyway() {
         RecordingDialog panel = show(dialogFor(seedReason()));
 

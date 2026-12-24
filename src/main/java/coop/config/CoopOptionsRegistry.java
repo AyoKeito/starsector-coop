@@ -412,8 +412,8 @@ public final class CoopOptionsRegistry {
         // directly.
         options.add(dOnly(ADOPT_CAMPAIGN_ID, Type.BOOL, "false", "Phase 6b",
                 "next new game", ApplyBoundary.NEXT_CONNECTION,
-                "Overrides the seed lock and adopts an in-flight campaign id. One-shot explicit"
-                        + " consent: it loses the other player's progress, so it must be typed."));
+                "Allows the guest to adopt the host's campaign id once this launch. The seed and"
+                        + " sector fingerprint must still match. A fresh start loses the guest's progress."));
         options.add(dOnly(EXPECTED_CAMPAIGN_ID, Type.STRING, "", "Phase 31",
                 "next game load", ApplyBoundary.NEXT_CONNECTION,
                 "The campaign id the invite is for. The mod says so when the save you load belongs"
@@ -505,8 +505,7 @@ public final class CoopOptionsRegistry {
                                 + " same market state. A knob here is a duplication bug."),
                 new NotConfigurable("seed lock, sector fingerprint and campaign-identity checks",
                         "These are the checks that catch two clients playing different worlds."
-                                + " coop.adoptCampaignId is the one sanctioned override and it stays"
-                                + " -D-only."),
+                                + " coop.adoptCampaignId only allows a change of campaign id."),
                 new NotConfigurable("the NPC fleet suppressor",
                         "The guest's own spawners must stay off or both sectors populate"
                                 + " independently."),

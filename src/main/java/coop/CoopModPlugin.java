@@ -123,9 +123,8 @@ public class CoopModPlugin extends BaseModPlugin {
      * <p>The launcher cannot set a {@code -D}, so a ticked consent box is written into
      * {@code saves/common/coop_options.json.data} - and only a launcher-driven launch rewrites that
      * file. Started any other way (the desktop shortcut, {@code launch-guest.ps1}) the game would
-     * inherit the previous launcher session's {@code true} and silently override the Phase 6b seed
-     * lock again, which is the one thing typed consent exists to prevent: adopting an in-flight
-     * campaign id throws the other player's progress away. So the key is published for this launch
+     * inherit the previous launcher session's {@code true} and silently authorize a campaign id
+     * change on another save. So the key is published for this launch
      * like every other flag and then struck from the file. The launcher clears it too - on game exit
      * and at its own startup - and the two compose: whichever runs first, the next launch starts
      * clean.
@@ -157,9 +156,11 @@ public class CoopModPlugin extends BaseModPlugin {
             }
             try {
                 if (coop.config.CoopOptionsStore.system().consumeOneShot(key)) {
-                    CoopLog.info(CoopModPlugin.class, "Coop consumed the one-shot consent flag "
+                    CoopLog.info(CoopModPlugin.class, "Coop removed the one-shot setting "
                             + key + " from " + coop.config.CoopOptionsStore.COMMON_PATH
-                            + ": it is a one-time gesture, so it will not apply to a later launch");
+                            + " to prevent reuse on a later launch."
+                            + (CoopOptionsRegistry.ADOPT_CAMPAIGN_ID.equals(key)
+                            ? " Campaign id adoption still requires a matching seed and sector." : ""));
                 }
             } catch (RuntimeException | LinkageError ex) {
                 CoopLog.warn(CoopModPlugin.class, "Coop could not clear the one-shot consent flag "

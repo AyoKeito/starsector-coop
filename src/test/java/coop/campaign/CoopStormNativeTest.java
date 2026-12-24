@@ -268,6 +268,48 @@ class CoopStormNativeTest {
         assertEquals(CoopMessages.Type.STORM_GRID, net.sent.get(2).type());
     }
 
+    @Test void pollOnGridSwapThenNextFrameReplicatesNewIntervalWithoutReplacingCells() {
+        Scene host = new Scene(4, 4);
+        CoopStormWorld hostWorld = new CoopStormWorld(() -> host.sector);
+        hostWorld.install(new Object(), false, () -> host.remote);
+        AtomicLong now = new AtomicLong();
+        RecordingNetService net = new RecordingNetService(CoopConnectionRole.HOST);
+        CoopStormAuthority sender = new CoopStormAuthority(net, TestSessions.activeHostSession(), now::get, hostWorld);
+
+        // Make the first interval distinct from the next native random draw.
+        HyperspaceAutomaton auto = host.terrain.automaton();
+        auto.getInterval().forceCurrInterval(1.5f);
+        auto.getInterval().setRandom(new java.util.Random(42));
+        host.terrain.nextGeneration();
+        sender.tickHost();
+        float elapsedInterval = auto.getInterval().getIntervalDuration();
+        int[][] committed = auto.getCells();
+        auto.advance(0.01f);
+        float nextInterval = auto.getInterval().getIntervalDuration();
+        assertNotEquals(elapsedInterval, nextInterval);
+        assertSame(committed, auto.getCells());
+        host.timestamp++;
+        now.addAndGet(CoopStormAuthority.SNAPSHOT_POLL_INTERVAL_MILLIS);
+        sender.tickHost();
+        assertEquals(2, net.sent.size());
+        assertEquals(CoopMessages.Type.STORM_GRID, net.sent.get(1).type());
+        hostWorld.uninstall();
+
+        Scene guest = new Scene(4, 4);
+        CoopStormWorld guestWorld = new CoopStormWorld(() -> guest.sector);
+        guestWorld.install(new Object(), true, () -> guest.remote);
+        CoopStormAuthority receiver = new CoopStormAuthority(new RecordingNetService(CoopConnectionRole.GUEST),
+                TestSessions.activeGuestSession(), now::get, guestWorld);
+        receiver.applySet(CoopMessages.requiredPayloadString(net.sent.get(0), "storm"));
+        HyperspaceAutomaton mirror = guest.terrain.automaton();
+        assertEquals(elapsedInterval, mirror.getInterval().getIntervalDuration());
+        int[][] grid = mirror.getCells();
+        receiver.applyGrid(CoopMessages.requiredPayloadString(net.sent.get(1), "storm"));
+        assertSame(grid, mirror.getCells());
+        assertEquals(auto.coopGeneration(), mirror.coopGeneration());
+        assertEquals(nextInterval, mirror.getInterval().getIntervalDuration());
+    }
+
     @Test void mirrorsNeverReceiveNativeStrikeBoostOrDamage() {
         Scene s = new Scene(4, 4);
         assertFalse(CoopStormBridge.allowStrikes(s.remote));
@@ -703,6 +745,7 @@ class CoopStormNativeTest {
             entity = stub(SectorEntityToken.class, (name, args) -> name.equals("getLocation") ? new Vector2f() : null);
         }
         int[][] grid() { return auto.getCells(); }
+        HyperspaceAutomaton automaton() { return auto; }
         void nextGeneration() { auto.advance(3f); }
         void put(int i, int j, float wait, float signal) { activeCells[i][j] = new CellStateTracker(i, j, wait, signal); }
         void step(float days) { coopAdvanceShared(days); }

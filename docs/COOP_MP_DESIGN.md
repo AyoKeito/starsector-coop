@@ -1,7 +1,7 @@
 # Starsector 2-Player Coop Multiplayer Mod: Design & Findings
 
 **Document status:** describes the 0.1.5 release code (2026-10-12, mod version as declared in `mod_info.json`). This file is canonical for *design rationale*: why the shipped architecture is shaped the way it is, and which alternatives were rejected. It is not the build tracker. The **Phase Status Ledger** at the top of `COOP_MP_IMPLEMENTATION_PLAN_V1.md` is canonical for what is BUILT, specced or cancelled.
-The target is Starsector 0.98.5a-RC5. `CoopPresenceRegistry.PINNED_VERSION` holds that string. The handshake refuses other versions unless `-Dcoop.allowGameVersionMismatch=true` is set.
+The target is Starsector 0.98.5a-RC10. `CoopPresenceRegistry.PINNED_VERSION` holds that string. The handshake refuses other versions unless `-Dcoop.allowGameVersionMismatch=true` is set.
 **Audience:** the author across machines, future Claude sessions, anyone joining the project.
 
 Player-facing behaviour lives in `docs/player/LIMITATIONS.md`, `docs/player/CONNECT.md` and `docs/player/INSTALL.md`. Engine and sandbox facts live in `docs/starsector-runtime-limitations.md`. This document does not repeat them.
@@ -89,7 +89,7 @@ Player-facing behaviour lives in `docs/player/LIMITATIONS.md`, `docs/player/CONN
 | Starting a session | Either a fresh coop campaign or loading an existing one. The desktop launcher (Phase 31) writes connection and world settings to the settings file and produces an invite string; `CoopNewGameDialogPlugin` is the coop-aware New Game dialog, and `CoopLobbyDialog` is the in-campaign lobby with per-player ready state (`READY_STATE`). |
 | Version handshake | Exact match on the manifest above; a mismatch shows a diff and refuses. |
 | Save file | *Reversed 2026-08-20 (Phase 16).* The `GuestFleetExport` blob and `saves/coop_player_<uuid>.dat` were cancelled. The guest already owns a real save and `CampaignUIAPI.autosave()` is public, so the host's save triggers a coordinated guest autosave (`SAVE_CHECKPOINT`). `autosave()` silently does nothing while a dialog is open, so the checkpoint parks and retries every frame up to `CoopSaveCheckpoint.SAFETY_CAP_MILLIS` (ten minutes), reporting back over `SAVE_CHECKPOINT_RESULT`. The host's save still embeds `coop.guestFleetSnapshot` as its record of what the guest owned. |
-| Rejoining | The guest loads its own coordinated save; `coop.campaignId` matches and the seed lock accepts. Starting a new game on the same seed is refused by the Phase 6b lock ("already in flight") unless launched with `-AdoptCampaign`, a fresh-start escape hatch that loses guest progress. `CoopCampaignGuard` warns, never blocks, when the loaded save's campaign id is not the one the invite named. |
+| Rejoining | The guest loads its own coordinated save. The lock checks campaign identity, seed and live sector fingerprint in order. A fresh guest can use `-AdoptCampaign` to adopt an existing campaign ID if the seed and sector match. Starting fresh loses guest progress. `CoopCampaignGuard` only warns when the loaded save differs from the invite. |
 | Same-market docking | Serialized. `CoopInteractionGate` admits one player to any interaction at a time, globally, first-come by host receive sequence (`hostSeq`), not by sender wall clock. |
 | Concurrent interaction with the same entity | Rejected claims carry `already_claimed_by:<id>`; `CoopClaimWaitTracker` shows the wait, and `CoopRejectTracker` force-closes a dialog that opened optimistically before the host's rejection arrived (Phase 18). |
 | Player-to-player transfer | Cargo jettison and pickup (Phase 12d), ships through the shared storage locker (Phase 32), credits through the Coop Options page (Phase 32 addition B). A direct trade dialog stays out of V1: it needs an interaction dialog on the partner's mirror plus an escrow protocol. |
@@ -128,7 +128,7 @@ Where a choice needs arbitration, the host decides and the guest reconciles. No 
 
 ### 2.4 Seed-sync makes initial convergence cheap; dynamic divergence is expensive
 
-Both clients run identical seed-based worldgen at session start. That gives the same sector structure without serializing `Sector` over the wire. It does not make the campaign deterministic: 0.98a-RC8 has gameplay-visible unseeded sites in open scripts (`Math.random()`, `new Random()`, `Misc.genRandomSeed()`). So the default is shared host-authoritative outcomes, not per-client recomputation.
+Each client generates a sector from the shared seed. Mods can add systems using independent randomness, so the seed lock also compares the resulting systems and markets. The host supplies shared campaign outcomes. The full `Sector` stays local.
 
 This principle drove these decisions and reversals: reputation shared (originally independent); mission and bar boards shared first-come, over per-player pools that would have meant forking mission generation; commission host-owned; storage shared (reversed 2026-09-05, the same logic applied one layer deeper); hyperspace terrain host-owned in principle, though Phase 26 has yet to make that true in practice.
 
@@ -619,7 +619,7 @@ To read the API source on a new machine, extract `starfarer.api.zip` anywhere re
 
 ### 14.4 Bringing this project to a new machine
 
-1. Install Starsector 0.98.5a-RC5.
+1. Install Starsector 0.98.5a-RC10.
 2. Clone the repo into `<install>\mods\coop`.
 3. Build with `.\gradlew.bat clean test build`.
 4. Prepend `..\mods\coop\jars\coop-forks.jar;` to the `-classpath` in `vmparams`, or let the launcher's Fix button do it.

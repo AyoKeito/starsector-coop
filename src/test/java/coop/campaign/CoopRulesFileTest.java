@@ -116,7 +116,7 @@ class CoopRulesFileTest {
     }
 
     @Test
-    void academyBarConversationKeepsTheRc5StoryFlag() throws IOException {
+    void academyBarConversationKeepsTheRc10StoryFlag() throws IOException {
         List<String> barConversation = rows().stream()
                 .filter(row -> "goToGA_barEvent".equals(row.get(0)))
                 .findFirst().orElseThrow();
@@ -127,7 +127,7 @@ class CoopRulesFileTest {
     }
 
     @Test
-    void testStartUsesTheSameDifficultyRoutingAsRc5Careers() throws IOException {
+    void testStartUsesTheSameDifficultyRoutingAsRc10Careers() throws IOException {
         List<String> zigguratStart = rows().stream()
                 .filter(row -> "coopZigguratPicked".equals(row.get(0)))
                 .findFirst().orElseThrow();

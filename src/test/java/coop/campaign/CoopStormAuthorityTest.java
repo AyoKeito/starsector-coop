@@ -4,6 +4,7 @@ import coop.net.CoopConnectionRole;
 import coop.net.CoopMessages;
 import coop.session.CoopSessionState;
 import coop.storm.CoopStormControl;
+import coop.storm.CoopStormGrid;
 import coop.storm.CoopStormSnapshot;
 import coop.testing.RecordingNetService;
 import coop.testing.TestSessions;
@@ -66,6 +67,22 @@ class CoopStormAuthorityTest {
         assertThrows(IllegalArgumentException.class, () -> f.authority.applyGrid(CoopStormCodec.encodeSnapshot(
                 small(3, 0, -8996, List.of()))));
         assertEquals(1, f.world.applies);
+    }
+
+    @Test void newIntervalCannotHideChangedCellsCommitTimeOrConflictingRevision() {
+        Fixture guest = new Fixture(false);
+        guest.authority.applySet(encoded(1));
+        String cells = snapshot(1).encodedCells();
+        String changed = CoopStormGrid.encode(new byte[2][2]);
+        for (CoopStormSnapshot invalid : List.of(
+                new CoopStormSnapshot(2, 1, -10000, -8998, 1.75f, 2, 2, changed, List.of()),
+                new CoopStormSnapshot(2, 1, -9999, -8998, 1.75f, 2, 2, cells, List.of()),
+                new CoopStormSnapshot(1, 1, -10000, -8999, 1.75f, 2, 2, cells, List.of()))) {
+            String wire = CoopStormCodec.encodeSnapshot(invalid);
+            assertThrows(IllegalArgumentException.class, () -> guest.authority.applyGrid(wire));
+        }
+        assertEquals(snapshot(1), guest.world.saved);
+        assertEquals(1, guest.world.applies);
     }
 
     @Test void malformedSnapshotIsAtomicAndNativeFailureRetriesWithoutAnotherWireSet() {

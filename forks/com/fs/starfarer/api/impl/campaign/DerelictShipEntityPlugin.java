@@ -391,7 +391,7 @@ public class DerelictShipEntityPlugin extends BaseCustomEntityPlugin {
 	protected float elapsed = 0f; 
 	protected Boolean expiring = null;
 	public void advance(float amount) {
-		// COOP FORK (0.98.5a-RC5): replicated guest wrecks take motion/facing/expiry only from the host.
+		// COOP FORK (0.98.5a-RC10): replicated guest wrecks take motion/facing/expiry only from the host.
 		if (coop.ambient.CoopWreckBridge.isGuestReplica(entity)) return;
 		if (entity.isInCurrentLocation()) {
 			float turn = amount * angVel;

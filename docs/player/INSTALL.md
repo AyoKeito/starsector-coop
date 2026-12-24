@@ -28,7 +28,7 @@ Everything below is the same thing at length, plus what to do when a step does n
 
 | Thing | Requirement |
 |---|---|
-| Starsector version | `0.98.5a-RC5` on both. Other versions are refused for co-op. |
+| Starsector version | `0.98.5a-RC10` on both. Other versions are refused for co-op. |
 | The co-op mod | The same packaged download, unzipped on both. Different build identities are refused even when the version number matches. |
 | Mod folder name | Exactly `coop`, so the path reads `<Starsector>\mods\coop` on both. |
 | Every other mod | Same list, same versions, on both. |
@@ -39,7 +39,7 @@ Section 8 explains what the refusal message looks like and how the check works.
 
 ## 2. Unpack the mod
 
-Download `coop-0.2.1.zip` from the [0.2.1 preview release](https://github.com/AyoKeito/starsector-coop/releases/tag/v0.2.1).
+Download `coop-0.2.2.zip` from the [0.2.2 preview release](https://github.com/AyoKeito/starsector-coop/releases).
 Both players need this packaged ZIP, which contains the launcher, game jars and data. Install it
 manually. The launcher's update check follows stable releases.
 
@@ -99,7 +99,7 @@ Find the text ` -classpath ` and insert this immediately after it, semicolon inc
 ..\mods\coop\jars\coop-forks.jar;
 ```
 
-The classpath on a stock 0.98.5a-RC5 Windows install starts like this:
+The classpath on a stock 0.98.5a-RC10 Windows install starts like this:
 
 ```text
  -classpath janino.jar;commons-compiler.jar;commons-compiler-jdk.jar;starfarer.api.jar;...
@@ -281,8 +281,9 @@ and the existing developer flags. **Agent bridge** is off for normal play; ticki
 with a 127.0.0.1 socket open for the developer tooling, on port 7801 when this launcher hosts and
 7802 when it joins, unless you type a port of your own in the field beside it. Unticking the box
 leaves that port in the field for next time. **Allow game version mismatch** is
-an unsupported testing override; **Start over inside the host's campaign** is a one-launch
-consent that discards the guest's co-op progress. Its checkbox is cleared after a successful launch.
+an unsupported testing override. **Start over inside the host's campaign** lets the guest adopt the
+host's campaign ID once this launch. Both sectors must still match. Starting fresh leaves the
+guest's previous progress behind.
 
 **Launch Starsector** writes the settings, releases the launcher's listener and starts
 `starsector.exe`. Press **Play** in the vanilla launcher that follows, then start or load the
@@ -345,9 +346,8 @@ mod to load at all, on both sides, from then on.
 
 ## 8. Why identical installs are required
 
-Before a session starts, both games send each other a manifest and compare it field by field. One
-difference in any field ends the connection with the difference printed as the reason. What gets
-compared, from `coop.handshake.CoopHandshakeManifest` and `CoopHandshakeDiff`:
+Before a session starts, the host compares the guest's manifest with its own. A difference in the
+following fields ends the connection and appears in the refusal message.
 
 - The Starsector version string.
 - The co-op mod's own build version and git commit, so the same version label on different source
@@ -563,7 +563,7 @@ same way.
 | `coop.newGameSeed` | unset | The sector seed used for world generation. Set the same value on both PCs, for example `MN-1234567890123456789`. |
 | `coop.sectorSize` | unset | `small` or `normal`. Omit for the panel default (`normal`). Must match. |
 | `coop.sectorAge` | unset | `young`, `average`, `old` or `mixed`. Omit for the panel default (`mixed`). Must match. |
-| `coop.adoptCampaignId` | `false` | Guest only. Overrides the seed lock and adopts the host's in-flight campaign id, at the cost of this save's progress. Struck from your settings file as soon as it has been published, so it applies to one launch and no other. |
+| `coop.adoptCampaignId` | `false` | Guest only. Allows one campaign ID change this launch if the seed and sector fingerprint both match. |
 | `coop.expectedCampaignId` | unset | The campaign id the invite is for. The mod says so when the save you load belongs to a different campaign or to none at all, and names the right one; it warns, never blocks. Struck from the file the same way. |
 | `coop.allowGameVersionMismatch` | `false` | Lets the mod run on a Starsector other than the one it was built for. For testing a release candidate; nothing on that version is supported. |
 | `coop.fullFidelityGuestSystem` | `true` | Kill switch for the full-fidelity guest-system driver. |
@@ -592,11 +592,16 @@ move them off their default; the General tab's four go in whatever you leave the
 pasted invite, not by a field you can type into. `coop.password` and `coop.playerName` are Session
 launcher fields. `coop.hud.disable`, `coop.maxGuests` and the session rules have no launcher field at all.
 
-**Start over inside the host's campaign** is the Settings → Developer form of `coop.adoptCampaignId`, and
-it is never remembered between launches: ticking it is one-shot consent for that single launch, and
-it discards the guest's co-op progress. That is the same escape the dev scripts call `-AdoptCampaign`.
-The rejoin path it exists for is the ordinary one: load the co-op autosave the mod wrote, not New
-Game, because a fresh campaign on the same seed is refused while the host's campaign is in flight.
+**To rejoin, load your own coordinated co-op autosave.** If the guest's save is gone, the guest can
+choose **Settings → Developer → Start over inside the host's campaign** (`-AdoptCampaign` in the
+dev scripts) and start a New Game with the host's seed. This changes only the campaign ID. It
+cannot copy the host's world or recover the guest's progress. A new sector can still differ if a
+mod adds random systems or the host's markets have changed. See [Limitations](LIMITATIONS.md#saves).
+
+The startup log confirms the game removed the setting from disk so it won't carry over to another
+launch. Permission stays active in the running game until it uses the override. A failed seed or
+fingerprint check leaves the guest's campaign ID and that permission unchanged. The invite's
+`coop.expectedCampaignId` helps you find the right save and is optional for adoption.
 
 Cadences, gate semantics, the seed and campaign checks, combat auto-pause, host authority itself: not
 options, and not going to become options. The shipped file names that list too, so you can tell a

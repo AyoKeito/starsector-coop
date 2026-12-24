@@ -16,6 +16,7 @@ import coop.campaign.CoopWreckAuthority;
 import coop.campaign.CoopWreckFixtures;
 import coop.campaign.CoopWreckRecord;
 import coop.config.CoopOptionsRegistry;
+import coop.handshake.CoopChecksum;
 import coop.handshake.CoopHandshakeManifest;
 import coop.seed.CoopSeedSync;
 import coop.session.CoopLobbyState;
@@ -1636,6 +1637,32 @@ class CoopNetPumpTest {
     }
 
     @Test
+    void rejectedSeedOrFingerprintNeverChangesGuestIdentityOrConsumesAdoption() {
+        for (boolean wrongSeed : List.of(false, true)) {
+            for (String path : List.of("birth", "migration", "fresh override", "replace override")) {
+                String original = path.equals("replace override") ? "campaign-old" : "";
+                var stored = new java.util.concurrent.atomic.AtomicReference<>(original);
+                AtomicLong consumed = new AtomicLong();
+                RecordingNetService service = new RecordingNetService(CoopConnectionRole.GUEST);
+                service.inbound.add(CoopMessages.seedLockRequest("session-a", 4L, 13000L, 123456789L,
+                        wrongSeed ? "other-seed" : "coop-seed", "fingerprint-host",
+                        "campaign-host", path.equals("birth")));
+                pumpForGuestSeedLock(service, guestSessionReadyForSeedLock(), stored,
+                        path.endsWith("override"), path.equals("migration"),
+                        wrongSeed ? "fingerprint-host" : "fingerprint-guest", () -> "",
+                        consumed::incrementAndGet).advance(0f);
+
+                String reason = CoopMessages.requiredPayloadString(
+                        onlyOf(service, CoopMessages.Type.SEED_LOCK_REJECT), "reason");
+                assertTrue(reason.startsWith(wrongSeed ? "seedString:" : "sectorFingerprint:"), reason);
+                assertEquals(original, stored.get(), path + " on " + reason);
+                assertEquals(0, consumed.get(), path + " on " + reason);
+                assertEquals(0, countOf(service, CoopMessages.Type.SEED_LOCK_ACK));
+            }
+        }
+    }
+
+    @Test
     void campaignIdMismatchWinsOverASimultaneousFingerprintMismatch() {
         // Check order: identity first, so "wrong save" produces the clear message instead of an
         // undiagnosable pair of fingerprint hashes.
@@ -1650,6 +1677,88 @@ class CoopNetPumpTest {
         CoopMessages.Message reject = service.sent.stream()
                 .filter(m -> m.type() == CoopMessages.Type.SEED_LOCK_REJECT).findFirst().orElseThrow();
         assertTrue(CoopMessages.requiredPayloadString(reject, "reason").startsWith("campaignId:"));
+    }
+
+    @Test
+    void bothPeersLogOnlyTheThreeDifferencesOnAnOtherwiseMatching327RowSector() {
+        StringBuilder shared = new StringBuilder();
+        for (int i = 0; i < 324; i++) {
+            shared.append("core-").append(i).append("|market|4|independent|100|100\n");
+        }
+        String hostRows = shared + "hyun-ae||0||38468|6263\nlilin||0||-7679|23939\nranyox||0||67912|23852";
+        String guestRows = shared + "ala||0||-14883|-34422\nmengryla||0||-19626|-39925\nvalac||0||-15187|36086";
+        String guestHash = CoopChecksum.sha256Text(guestRows);
+        RecordingNetService host = new RecordingNetService(CoopConnectionRole.HOST);
+        RecordingNetService guest = new RecordingNetService(CoopConnectionRole.GUEST);
+        CoopSessionState hostSession = new CoopSessionState(new SequencedIds("lobby-a", "host-player", "session-a"));
+        hostSession.startHost("Host");
+        hostSession.hostAcceptGuest(new CoopPlayerInfo("guest-player", "Guest"));
+        CoopSessionState guestSession = new CoopSessionState(() -> "guest-player");
+        guestSession.startGuest("Guest");
+        guestSession.guestAcceptLobby("lobby-a", new CoopPlayerInfo("host-player", "Host"));
+        var hostId = new java.util.concurrent.atomic.AtomicReference<>("");
+        var guestId = new java.util.concurrent.atomic.AtomicReference<>("");
+        CoopNetPump hostPump = new CoopNetPump(host, hostSession, () -> 14000L,
+                () -> emptyManifest("0.98a-RC8", "commit-a"), () -> false,
+                () -> new CoopSeedSync.SeedData(1L, "coop-seed", ""),
+                () -> CoopChecksum.sha256Text(hostRows), () -> "coop-seed", new CoopTimeLock(),
+                hostId::get, hostId::set, () -> false, () -> hostRows, () -> false);
+        CoopNetPump guestPump = pumpForGuestSeedLock(guest, guestSession, guestId, false, false,
+                guestHash, () -> guestRows);
+
+        LogCapture log = LogCapture.attach(CoopDoctorMarker.class);
+        try {
+            guestPump.advance(0f);
+            relay(guest, host, CoopMessages.Type.HANDSHAKE_MANIFEST);
+            hostPump.advance(0f);
+            relay(host, guest, CoopMessages.Type.HANDSHAKE_RESULT);
+            relay(host, guest, CoopMessages.Type.SEED_LOCK_REQUEST);
+            guestPump.advance(0f);
+            relay(guest, host, CoopMessages.Type.SEED_LOCK_REJECT);
+            hostPump.advance(0f);
+            assertEquals(2, log.matching("[COOP-DOCTOR] code=COOP-SEED sessionId=session-a").size());
+            assertEquals(2, log.matching("mismatched=3/327 hostOnly=3 guestOnly=3").size());
+            String expected = "Coop sector differences (- host, + guest)"
+                    + "\n- hyun-ae||0||38468|6263\n- lilin||0||-7679|23939\n- ranyox||0||67912|23852"
+                    + "\n+ ala||0||-14883|-34422\n+ mengryla||0||-19626|-39925\n+ valac||0||-15187|36086";
+            assertEquals(List.of(expected, expected), log.matching("Coop sector differences"));
+            assertEquals("", guestId.get());
+            assertEquals("", hostId.get());
+            assertTrue(guestSession.rejectTerminal());
+            assertFalse(hostSession.rejectTerminal());
+        } finally {
+            log.detach();
+        }
+    }
+
+    private static void relay(RecordingNetService from, RecordingNetService to, CoopMessages.Type type) {
+        CoopMessages.Message message = onlyOf(from, type);
+        assertTrue(from.flushed.contains(message), "unflushed " + type);
+        to.inbound.add(CoopMessages.decode(CoopMessages.encode(message)));
+    }
+
+    @Test
+    void aMatchingHintSkipsHostRowsButCannotOverrideTheLiveGuestCheck() {
+        String hash = CoopChecksum.sha256Text("host||0||1|2");
+        RecordingNetService host = new RecordingNetService(CoopConnectionRole.HOST);
+        CoopSessionState session = new CoopSessionState(new SequencedIds("lobby-a", "host-player", "session-a"));
+        session.startHost("Host");
+        session.hostAcceptGuest(new CoopPlayerInfo("guest-player", "Guest"));
+        CoopHandshakeManifest manifest = emptyManifest("0.98a-RC8", "commit-a");
+        host.inbound.add(CoopMessages.handshakeManifest(1, 9000L, manifest, false, hash));
+        new CoopNetPump(host, session, () -> 10000L, () -> manifest, () -> false,
+                () -> new CoopSeedSync.SeedData(1L, "coop-seed", hash), () -> hash, () -> "coop-seed",
+                new CoopTimeLock(), () -> "", id -> { }, () -> false,
+                () -> { throw new AssertionError("no diagnostic reads on a match"); }, () -> false).advance(0f);
+        assertFalse(CoopMessages.decodePayload(seedLockRequestIn(host)).containsKey("sectorEntries"));
+        RecordingNetService guest = new RecordingNetService(CoopConnectionRole.GUEST);
+        relay(host, guest, CoopMessages.Type.SEED_LOCK_REQUEST);
+        CoopSessionState guestSession = guestSessionReadyForSeedLock();
+        pumpForGuestSeedLock(guest, guestSession, new java.util.concurrent.atomic.AtomicReference<>(""),
+                false, false, "changed", () -> { throw new IllegalStateException("no entries"); }).advance(0f);
+        assertTrue(guestSession.rejectTerminal());
+        assertFalse(CoopMessages.decodePayload(onlyOf(guest, CoopMessages.Type.SEED_LOCK_REJECT))
+                .containsKey("sectorEntries"));
     }
 
     @Test
@@ -8080,7 +8189,7 @@ class CoopNetPumpTest {
         java.util.concurrent.atomic.AtomicInteger consumed = new java.util.concurrent.atomic.AtomicInteger();
         RecordingNetService service = new RecordingNetService(CoopConnectionRole.GUEST);
         CoopSessionState session = guestSessionReadyForSeedLock();
-        // The stored id already matches, so checkOrAdoptCampaignId returns before any adoption.
+        // The stored id already matches, so no adoption is required.
         service.inbound.add(CoopMessages.seedLockRequest(
                 "session-a", 4L, 13000L, 123456789L, "coop-seed", "fingerprint-host",
                 "campaign-host", false));

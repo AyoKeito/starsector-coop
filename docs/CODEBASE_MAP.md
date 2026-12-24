@@ -1,13 +1,13 @@
 # Codebase Map
 
-Orientation map for the Starsector co-op mod. Last checked against the tree on 2026-11-13 (0.2.1 preview).
+Orientation map for the Starsector co-op mod. Last checked on 2026-12-24 (0.2.2 preview).
 
 P26 remains PARTIAL. M1/M2, shared wrecks and M3 are accepted within their recorded scope. M4/M5 have bounded MCP execution, lifecycle and travel evidence; native visual acceptance remains open. Guest-proximity encounter triggering remains unbuilt. Decisions and deferred gates live in [the plan](COOP_MP_IMPLEMENTATION_PLAN_V1.md#phase-26-hyperspace-ambient-world-replication-post-v1--slipstreams--abyssal-encounters); dated M3, M4 and M4/M5 acceptance reports retain the run history.
 
 ## Stack
 
 - Java 17 toolchain (`build.gradle`: `JavaLanguageVersion.of(17)`), Gradle wrapper (`gradlew`)
-- Compiles against Starsector 0.98.5a-RC5's `starsector-core` jars, including `starfarer.api.jar`,
+- Compiles against Starsector 0.98.5a-RC10's `starsector-core` jars, including `starfarer.api.jar`,
   `xstream-1.4.10.jar`, `log4j-1.2.9.jar`, `json.jar`, `lwjgl.jar` and `lwjgl_util.jar`.
   Set `-PstarsectorCore` or `STARSECTOR_CORE` when `../../starsector-core` points at another install.
 - Three jars out of one build: `jars/coop.jar` (mod classloader), `jars/coop-forks.jar` (system
@@ -348,9 +348,10 @@ Owns: every wire type, since the enum lives here.
   `coopGitCommit`, the enabled-mod list and a SHA-256 of `mod_info.json`; `CoopHandshakeDiff.compare`
   rejects on any difference; `CoopGameVersionCheck` asks locally; `CoopChecksum`. Owns `LOBBY_*`,
   `HANDSHAKE_MANIFEST`, `HANDSHAKE_RESULT`.
-- **`coop.seed`** (3) - `CoopSeedSync` holds `coop.seedLong`, `coop.seedString`,
+- **`coop.seed`** (4) - `CoopSeedSync` holds `coop.seedLong`, `coop.seedString`,
   `coop.sectorFingerprint`, `coop.campaignId`, `coop.localPlayerId`; `CoopSectorFingerprint` and
-  `CoopSectorProcGen` compute the structural check. Owns `SEED_LOCK_REQUEST` / `_ACK` / `_REJECT`.
+  `CoopSectorProcGen` compute the structural check. `CoopFingerprintDiff` compares bounded diagnostic
+  rows for the doctor log. Owns `SEED_LOCK_REQUEST` / `_ACK` / `_REJECT`.
 - **`coop.interaction`** (4) - `CoopInteractionGate` arbitrates claims on shared entities;
   `CoopInteractionClaim`, `CoopRejectTracker` (force-close a rejected dialog), `CoopClaimWaitTracker`.
   Owns `INTERACTION_CLAIM` / `_ACCEPT` / `_REJECT` / `_RELEASE`.
@@ -478,9 +479,10 @@ needs an XStream alias in `CoopModPlugin.configureXStream`;
 
 M4 storm saves retain the native terrain, automaton and tracker class names, with saved primitive metadata: automaton `coopGeneration`; plugin `coopRevision`, `coopNextEpoch`, `coopCommitTimestamp`, `coopSnapshotTimestamp`, `coopGuestElapsedDays`; tracker `coopEpoch`, `coopTimeScale`. Native grids, interval/cursor and tracker fields keep their existing serialization hooks; co-op saves include tracker rows from both viewer windows, including rows outside the Host viewport. Old saves receive bounded defaults for the new fields. This M4-only forward-adoption exception does not change the general save/release policy or promise downgrade compatibility. The bridge, authority, transport, suppliers, coverage windows and DTO caches stay transient; no new saved mod class or alias is introduced. M4 offline verification, including surge-tail source recovery, passes (4,450 Java tests, one existing skip; 103 MCP tests); native acceptance remains partial.
 
-**Identity.** The campaign id is host-minted once at the first seed lock and adopted by the guest; it
-is what distinguishes "the same campaign resumed" from "a fresh re-roll of the same seed", since the
-seed string and structural fingerprint are pure functions of the seed and pass identically for both.
+**Identity.** The host mints the campaign ID and stores it after the guest's acknowledgement.
+The guest checks identity first, then stores any adopted ID only after the seed and live sector
+fingerprint match. Different campaigns can share a fingerprint. The same seed can produce
+different fingerprints if a mod adds systems using independent randomness.
 
 **Coordinated saves.** `CoopSaveCheckpoint`: every host save orders a guest vanilla autosave, so the
 two files stay temporally aligned. `autosave()` is silently a no-op while a dialog is open, so the
@@ -498,7 +500,7 @@ coop_saves.json.data     CoopSaveIndex.recordCurrentSave, from CoopModPlugin.aft
 
 **Rejoin.** The guest rejoins by **loading its coordinated autosave**, not New Game. A fresh
 same-seed campaign is rejected at seed lock ("already in flight") unless the guest is launched with
-`-AdoptCampaign`, which discards the guest's progress. A guest save is co-op-only: the Phase 13
+`-AdoptCampaign`, which permits an ID change only if both sector checks pass. A guest save is co-op-only: the Phase 13
 suppressors remove the vanilla spawner and `BarEventManager` scripts, so it will not run solo.
 
 ## Launcher
@@ -611,10 +613,10 @@ Run the suite before a two-instance smoke; current validation belongs in the pha
   the ones most colony/raid/campaign tests must hand to `Global` before the code under test runs.
 - `ProxyDefaults`, `RecordingNetService`, `FakeCreditEngine`, `TestSessions`, `LogCapture`.
 
-Run everything: `.\gradlew.bat test`. Run one class:
-`.\gradlew.bat test --tests coop.net.CoopMessageTypePolicyTest`. From a worktree add
-`-PstarsectorCore=K:\Starsector\starsector-core`. The `test` task passes the same `--add-opens` the
-game's own `vmparams` do, because XStream 1.4.10 reflects into `java.base` during static init.
+Run `.\gradlew.bat '-PstarsectorCore=C:\Program Files (x86)\StarsectorRC10\starsector-core' test`.
+Append `--tests coop.net.CoopMessageTypePolicyTest` to select one class. `InstalledEngine` uses
+the JDK's `javap` to check the obfuscated engine signatures without initializing those classes.
+The `test` task passes the game's `--add-opens` for XStream 1.4.10.
 
 ## Docs
 
@@ -623,7 +625,7 @@ game's own `vmparams` do, because XStream 1.4.10 reflects into `java.base` durin
 | `README.md` | the player-facing pitch and release links |
 | `README_DEV.md` | every command: build, test, package, launch, two-client test, bridge verbs, release checklist, save-visible state |
 | `CLAUDE.md` | the short version an agent session gets wrong without being told |
-| `CHANGELOG.md` | per-release notes, starting with the 0.2.1 preview |
+| `CHANGELOG.md` | per-release notes, starting with the 0.2.2 preview |
 | `docs/COOP_MP_DESIGN.md` | design rationale |
 | `docs/COOP_MP_IMPLEMENTATION_PLAN_V1.md` | the phase ledger and every agreed decision. **Canonical for status** - when it and a phase's checkboxes disagree, the ledger wins |
 | `docs/starsector-runtime-limitations.md` | engine and sandbox facts plus accepted divergences; current facts only, entries are deleted when their fix lands |
@@ -689,9 +691,8 @@ Things that compile, pass the suite, and fail in-game.
   `CoopGuestPresence` and let the vanilla fleet managers despawn the guest's fleets.
   (`CoopNetPump.syncNpcReplication` javadoc.)
 - **`InputEventAPI` control names are enum constants** - `GENERAL_PAUSE`, not `PAUSE`; a wrong name
-  passes the mocked tests and crashes the game. Worktree builds need
-  `-PstarsectorCore=K:\Starsector\starsector-core` or the compile fails with a wall of "cannot find
-  symbol". (`CLAUDE.md`; `build.gradle`'s `starsectorCoreSetting`.)
+  passes the mocked tests and crashes the game. The checkout sits under an older game install.
+  Use the explicit RC10 core path in the test command above for every build.
 - **Two people building from their own checkouts cannot connect.** `coopGitCommit` is compared in the
   handshake, and a dirty tree reports `<hash>-dirty`. A release is one built artifact both players
   install. (`README_DEV.md`, "Release Checklist".)

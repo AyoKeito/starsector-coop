@@ -91,7 +91,7 @@ public class AbyssalLightEntityPlugin extends BaseCustomEntityPlugin {
 				done = true;
 				return;
 			}
-			// COOP FORK (0.98.5a-RC5): player mirrors are never native NPC casualties.
+			// COOP FORK (0.98.5a-RC10): player mirrors are never native NPC casualties.
 			if (!coopAllowDwellerEncounter(light, fleet)) {
 				done = true;
 				return;

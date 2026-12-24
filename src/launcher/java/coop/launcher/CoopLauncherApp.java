@@ -828,9 +828,8 @@ public final class CoopLauncherApp {
         // ticking it turns that row from a Launch-blocking FAIL into a WARN, and a row that only
         // caught up on the next Refresh would leave the button dead with no visible reason.
         allowGameVersionMismatchBox.addActionListener(event -> refreshInstallRows());
-        adoptCampaignBox = flag(ADOPT_CAMPAIGN_LABEL, "Overrides the seed"
-                + " lock and adopts the host's in-flight campaign id. Discards this guest's co-op"
-                + " progress. Never remembered between launches.");
+        adoptCampaignBox = flag(ADOPT_CAMPAIGN_LABEL, "Allow one campaign ID change this launch."
+                + " The seed and sector must still match. Starting fresh loses your co-op progress.");
         form.pair(null, allowGameVersionMismatchBox, null, adoptCampaignBox);
 
         GridBagConstraints c = new GridBagConstraints();

@@ -139,19 +139,21 @@ campaign.
 
 ## Build, Test, And Package
 
-Use the repeatable build script with the 0.98.5a-RC5 install:
+Use the repeatable build script with the 0.98.5a-RC10 install:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File 'K:\Starsector\mods\coop\scripts\build.ps1' -BaseInstallRoot 'C:\Program Files (x86)\Starsector'
+powershell -NoProfile -ExecutionPolicy Bypass -File 'K:\Starsector\mods\coop\scripts\build.ps1' -BaseInstallRoot 'C:\Program Files (x86)\StarsectorRC10'
 ```
 
 From the checkout, pass the same engine path to Gradle:
 
 ```powershell
-.\gradlew.bat '-PstarsectorCore=C:\Program Files (x86)\Starsector\starsector-core' clean test build
+.\gradlew.bat '-PstarsectorCore=C:\Program Files (x86)\StarsectorRC10\starsector-core' clean test build
 ```
 
-Use `test` for unit tests only or `jar` to rebuild only the main mod jar.
+Use `test` to run the suite or `jar` to rebuild only the main mod jar. The tests read
+`starfarer_obf.jar` from the selected install and check the launcher version, fast-forward controls
+and star-system methods against the mod. Use a full game install with JDK 17 for Gradle.
 
 The packaged mod jar is written to:
 
@@ -247,35 +249,14 @@ K:\Starsector\mods\coop\build
 K:\Starsector\mods\coop\jars\coop.jar
 ```
 
-## Launch Starsector
-
-After a successful build, launch the game from the install root:
-
-```powershell
-powershell -NoProfile -Command "Set-Location 'K:\Starsector'; .\starsector.exe"
-```
-
-## Inspect Logs
-
-Tail the active Starsector log:
-
-```powershell
-powershell -NoProfile -Command "Get-Content -Tail 200 -Path 'K:\Starsector\starsector-core\starsector.log'"
-```
-
-Show recent coop log lines:
-
-```powershell
-powershell -NoProfile -Command "Select-String -Path 'K:\Starsector\starsector-core\starsector.log' -Pattern 'coop|CoopModPlugin' | Select-Object -Last 50"
-```
-
 ## Two-Client Local Coop Test
 
-From the checkout, create an isolated RC5 pair in the ignored scratch directory:
+The checkout lives inside an older RC8 install. Build against RC10 and launch the isolated
+profiles below. The build writes to the checkout's `jars` folder, leaving the RC10 install alone.
 
 ```powershell
-$baseInstall = 'C:\Program Files (x86)\Starsector'
-$testRoot = Join-Path (Get-Location).Path 'tmp_ff_analysis\rc5-smoke'
+$baseInstall = 'C:\Program Files (x86)\StarsectorRC10'
+$testRoot = Join-Path (Get-Location).Path 'tmp_ff_analysis\rc10-smoke'
 .\scripts\setup-two-client-test.ps1 -BaseInstallRoot $baseInstall -TestRoot $testRoot
 ```
 
@@ -301,7 +282,7 @@ After both clients load a campaign, inspect coop log lines from both profiles:
 
 On screen, both clients draw a coop line under the vanilla fps overlay (top-right): `HOST · session active`, `GUEST · session active · paused by host`, and on the guest the clock drift in whole game-hours once it reaches an hour. `-Dcoop.hud.disable=true` turns it off. The guest's New Game dialog shows the join target on its Continue option and pins seed, sector size and star age; `-Dcoop.sectorSize=small|normal` and `-Dcoop.sectorAge=young|average|old|mixed` override the panel defaults on both roles when a non-default world is wanted. `-Dcoop.clock.disable=true` turns off the Phase 7c clock reconciler (guest only). The Phase 20 networking properties (`coop.hostPort`, `coop.connectHost`, `coop.connectPort`, `coop.password`, `coop.maxGuests`, `coop.reconnectGraceSeconds`, `coop.portMapping`, `coop.debug.wiretap`, `coop.debug.wiretapSample`) are documented with their defaults in `docs/player/INSTALL.md`, "Every setting".
 
-Rejoining after the guest quits: load the guest's coordinated autosave, not New Game. A fresh same-seed campaign is rejected at seed lock unless the guest is launched with `-AdoptCampaign`, which discards the guest's progress.
+Rejoin by loading the guest's coordinated autosave. For a fresh start, `-AdoptCampaign` allows one campaign ID change. The guest loses prior progress and must still match the host's seed and sector fingerprint. Check the `COOP-SEED` doctor line and the differing rows below it when available.
 
 Expected Phase 3 evidence:
 
@@ -431,7 +412,10 @@ install, not a version number both players reproduce.
 
 Steps:
 
-1. Bump `version` in `mod_info.json`. `build.gradle` reads it automatically, so there is nothing to
+1. Target the latest available Starsector build for each release, including previews. Compare
+   each fork with the new game sources, check the engine hooks and campaign rules, and align
+   `gameVersion`, `CoopPresenceRegistry.PINNED_VERSION` and the fork markers.
+   Bump `version` in `mod_info.json`. `build.gradle` reads it automatically, so there is nothing to
    edit there. Bump `modVersion`'s `major`/`minor`/`patch` in `coop.version` to match, so Version
    Checker reports the release players actually have.
 2. Update `CHANGELOG.md`. Verify every file in `docs/player/` against the code (quoted strings,
@@ -444,12 +428,13 @@ Steps:
    "does not cover" list.
 3. Commit. The commit hash is baked into the jar and compared at connect, so build after committing,
    not before.
-4. `scripts\build.ps1` (clean, test, build). Confirm `jars\coop.jar`, `jars\coop-forks.jar` and
+4. Run `scripts\build.ps1 -BaseInstallRoot $baseInstall` against that build. Confirm `jars\coop.jar`, `jars\coop-forks.jar` and
    `jars\coop-launcher.jar` all have the new timestamp; `build` depends on `forksJar` and
    `launcherJar`, so a `jar`-only run is not a release build.
-5. `scripts\deploy-to-test-clients.ps1`, then a two-client session: handshake accepted, both status
+5. Run `scripts\deploy-to-test-clients.ps1 -SkipBuild -TestRoot $testRoot` and start both game
+   profiles. Confirm the handshake is accepted, both status
    lines read `session active`, and the host log's connection-doctor block names a tier.
-6. `scripts\package-release.ps1` writes `dist\coop-<version>.zip`. It runs step 4's build itself
+6. `scripts\package-release.ps1 -BaseInstallRoot $baseInstall` writes `dist\coop-<version>.zip`. It runs step 4's build itself
    unless you pass `-SkipBuild`, and it refuses to package a dirty tree, a `build.gradle` that no
    longer reads its version from `mod_info.json`, a `coop.version` that disagrees with
    `mod_info.json`'s version, jars whose baked-in commit is not `HEAD`, or a broken classloader
